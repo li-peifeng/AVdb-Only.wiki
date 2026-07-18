@@ -1,3 +1,10 @@
+<p align="center">
+  <a href="https://peifeng.li"><img width="184" alt="AVDB logo" src="https://raw.githubusercontent.com/li-peifeng/AVdb-Only/main/public/logo.svg" /></a>
+</p>
+<p align="center">
+  <a href="https://hub.docker.com/r/leolitaly/avdb"><img src="https://img.shields.io/docker/pulls/leolitaly/avdb?color=%2348BB78&logo=docker&label=pulls" alt="Docker pulls" /></a>
+</p>
+
 # Avdb 使用指南
 
 > 从这里选择要了解的页面。每个功能都有独立说明、操作步骤和注意事项。
