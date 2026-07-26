@@ -53,18 +53,22 @@
 
 SQLite 直读或读写模式启用后，关联影片使用本地媒体路径：
 
-- **原画**：Avdb 直接播放映射后的源媒体，不经过 Emby。
+- **原画**：Avdb 直接播放映射后的源媒体或 STRM 指向的远程源，不经过 Emby。
 - **AVDB 本地预览转换模式**：由 Avdb 将源媒体转为 HLS 分片点播，不使用 Emby 兼容转码。
 
 默认分片时长为 6 秒。该值兼顾首开速度、拖动响应和请求数量；分片越短越容易快速开始播放，但会增加请求与转码切换频率。
 
-本地预览需要容器内能够访问源媒体路径，并需要 FFmpeg。Avdb 使用 `imageio-ffmpeg` 提供的 FFmpeg；空闲时几乎不额外占用内存，转码时通常每路约占用 100–200 MB，4K 等高码率片源可能更高。当前最多同时运行两路本地转码，建议为容器预留 1–2 GB 内存。
+本地预览需要容器内能够访问源媒体路径，并需要系统 FFmpeg。Docker 镜像已经内置系统 FFmpeg，本地开发环境需自行安装 FFmpeg。空闲时几乎不额外占用内存，转码时通常每路约占用 100–200 MB，4K 等高码率片源可能更高。当前最多同时运行两路本地转码，建议为容器预留 1–2 GB 内存。
+
+SQLite 播放支持 `.strm`：内容指向容器内可访问的本地文件时，会解析为真实媒体路径；内容为 HTTP/HTTPS 地址时，原画直接打开远程源，AVDB 本地预览转换模式则由系统 FFmpeg 拉取远程流并生成 HLS 分片。远程地址应允许 AVDB 容器访问，并最好支持 Range 请求；需要 Emby 专用请求头、插件协议或动态鉴权的 STRM 仍可能无法直接播放。
 
 ### GPU 自动探测
 
 AVDB 本地预览转换会自动探测可用硬件编码器，并优先使用 GPU；探测会实际启动一次短 FFmpeg 测试，不只检查编码器名称。macOS 优先 VideoToolbox，Linux 优先 NVENC、Intel/AMD VAAPI 或 QSV。硬件编码不可用、设备未映射或测试失败时，自动回退到 `libx264`，不会阻止播放。
 
-可用环境变量 `AVDB_PREVIEW_HARDWARE_ACCEL=auto|cpu|nvenc|qsv|vaapi|videotoolbox|v4l2m2m` 强制选择。Linux Intel/AMD 通常需要映射 `/dev/dri`，NVIDIA 需要 NVIDIA Container Toolkit 和 GPU 映射；使用 NAS V4L2 M2M 时还要把实际的 `/dev/video*` 编码设备映射进容器并保证运行用户有权限。缩放和部分解码仍可能使用 CPU。响应头 `X-AVDB-Preview-Encoder` 可用于确认本次分片实际使用的编码器。
+QSV 与 VAAPI 可同时使用硬件解码、硬件缩放和硬件编码，进一步降低 CPU 占用。若当前片源的编码格式不支持硬解，会自动降级为“CPU 解码与缩放 + GPU 编码”；若硬件编码也失败，才会继续回退到全 CPU，并记住当前片源的硬解失败状态，避免每个分片重复探测。
+
+可用环境变量 `AVDB_PREVIEW_HARDWARE_ACCEL=auto|cpu|nvenc|qsv|vaapi|videotoolbox|v4l2m2m` 强制选择。也可用 `AVDB_FFMPEG_PATH` 指定容器内的自定义系统 FFmpeg。镜像已包含 Intel 新旧核显及 Mesa VAAPI 用户态驱动。Linux Intel/AMD 通常需要映射 `/dev/dri`，多个渲染设备时可用 `AVDB_PREVIEW_VAAPI_DEVICE` 指定，例如 `/dev/dri/renderD129`。NVIDIA 需要 NVIDIA Container Toolkit 和 GPU 映射；使用 NAS V4L2 M2M 时还要把实际的 `/dev/video*` 编码设备映射进容器并保证运行用户有权限。缩放和部分解码仍可能使用 CPU。响应头 `X-AVDB-Preview-Encoder` 和 `X-AVDB-Preview-Hardware-Decode` 可用于确认本次分片实际使用的编码器和是否启用硬件解码。
 
 ## 读写模式与备份
 
@@ -103,5 +107,9 @@ macOS 上 Docker Desktop 的共享卷无法可靠协调 SQLite 的 WAL 文件。
 ### 直读模式能否修改导演或演员
 
 不能。直读模式不会写入 `library.db` 或 NFO。若只是通过 Emby API 清理媒体条目中的导演信息，仍要求 Emby API 可用；需要离线直接修改时，请停止 Emby 后使用读写模式。
+
+### STRM 能否播放
+
+可以。STRM 文件中应放置一个本地媒体路径或 HTTP/HTTPS 地址，并确保 Avdb 容器能够访问目标。相对路径按 STRM 文件所在目录解析；远程 HLS、动态鉴权、插件协议或依赖 Emby 专用请求头的地址可能只能由 Emby 自身播放。
 
 [← 返回演员管理](演员管理) · [← 返回资源库](资源库) · [← 返回首页](Home)
