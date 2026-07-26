@@ -1,4 +1,4 @@
-# Emby SQLite 离线模式
+# Emby 离线模式
 
 > 路径：**资源中心 → 演员管理 → 演员工具 → Emby SQLite 模式管理**。当 Emby API 无法访问、需要停机维护，或希望加速演员扫描和比对时，可让 Avdb 直接使用 Emby 的 `library.db`。
 
