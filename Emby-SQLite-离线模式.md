@@ -64,7 +64,7 @@ SQLite 直读或读写模式启用后，关联影片使用本地媒体路径：
 
 AVDB 本地预览转换会自动探测可用硬件编码器，并优先使用 GPU；探测会实际启动一次短 FFmpeg 测试，不只检查编码器名称。macOS 优先 VideoToolbox，Linux 优先 NVENC、Intel/AMD VAAPI 或 QSV。硬件编码不可用、设备未映射或测试失败时，自动回退到 `libx264`，不会阻止播放。
 
-可用环境变量 `AVDB_PREVIEW_HARDWARE_ACCEL=auto|cpu|nvenc|qsv|vaapi|videotoolbox` 强制选择。Linux Intel/AMD 通常需要映射 `/dev/dri`，NVIDIA 需要 NVIDIA Container Toolkit 和 GPU 映射；缩放和部分解码仍可能使用 CPU。响应头 `X-AVDB-Preview-Encoder` 可用于确认本次分片实际使用的编码器。
+可用环境变量 `AVDB_PREVIEW_HARDWARE_ACCEL=auto|cpu|nvenc|qsv|vaapi|videotoolbox|v4l2m2m` 强制选择。Linux Intel/AMD 通常需要映射 `/dev/dri`，NVIDIA 需要 NVIDIA Container Toolkit 和 GPU 映射；使用 NAS V4L2 M2M 时还要把实际的 `/dev/video*` 编码设备映射进容器并保证运行用户有权限。缩放和部分解码仍可能使用 CPU。响应头 `X-AVDB-Preview-Encoder` 可用于确认本次分片实际使用的编码器。
 
 ## 读写模式与备份
 
