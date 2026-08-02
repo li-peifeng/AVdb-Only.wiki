@@ -82,7 +82,7 @@ http://avdb:8000/api/webhook/emby?secret=你的密钥
 
 实际部署时应将 `avdb:8000` 替换为 Emby **能够访问** 的 Avdb 地址；公网场景建议使用 HTTPS 反向代理地址。
 
-媒体新增或删除的 Webhook 会更新资源入库状态并触发相应的媒体匹配处理，但不再维护 Avdb 本地演员索引。演员列表始终直接读取 Emby API；Webhook 不是演员列表的缓存来源，因此需要保证 Avdb 到 Emby API 的连接持续可用。
+媒体新增或删除的 Webhook 会更新资源入库状态并触发相应的媒体和演员匹配处理，因此需要保证 Avdb 到 Emby API 的连接持续可用。
 
 ## 自动刷新设置
 
