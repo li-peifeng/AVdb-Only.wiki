@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-08-12**。本次共盘点 **165 条 `/api/` 路由**，包括鉴权接口、公开图片/播放接口、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-08-26**。本次共盘点 **182 条 `/api/` 路由**，包括鉴权接口、公开图片/播放接口、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -60,6 +60,12 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
   -H 'X-API-Key: YOUR_AVDB_API_TOKEN' \
   --data-urlencode 'name=演员名称'
 ~~~
+
+### R18 数据库调用
+
+R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/status` 查看本地版本、行数和当前任务，再调用 `POST /api/v1/r18/update-source/check` 检查增量源；全量在线导入使用 `POST /api/v1/r18/dump/import`。本地 `.sql.gz` 或 `.gz` 文件通过 multipart 上传到 `POST /api/v1/r18/dump/import-manual` 的 `file` 字段。
+
+`POST /api/v1/r18/ota/export` 和 `POST /api/v1/r18/ota/publish` 分别启动 R18 OTA 包导出与发布任务。服务端在成功导入后才替换本地可用数据，异常文件不会覆盖上一份有效数据库。
 
 ### 通用响应与错误
 
@@ -123,7 +129,7 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（11 条）
+### 资源与下载（16 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -137,6 +143,11 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids</small> |
 | POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, date_range, number</small> |
 | GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword | - |
+| GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
+| GET | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number<br>query:source_url<br>query:kind=gallery<br>query:position=0<br>query:high_resolution=false | - |
+| POST | `/api/v1/articles/r18-image-cache/clear` | `API Key/JWT` | - | - |
+| GET | `/api/v1/articles/r18-image-cache/stats` | `API Key/JWT` | - | - |
+| GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid<br>query:source_url<br>query:role=preview<br>query:position=0 | - |
 | GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid | - |
 
 ### Emby 媒体与播放（19 条）
@@ -195,7 +206,7 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | GET | `/api/v1/actors/{actor_id}/tmdb-profiles` | `API Key/JWT` | path:actor_id<br>query:tmdb_id | - |
 | GET | `/api/v1/actors/{actor_id}/tmdb-suggestions` | `API Key/JWT` | path:actor_id<br>query:name | - |
 
-### 配置与运行状态（20 条）
+### 配置与运行状态（22 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -212,6 +223,8 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | POST | `/api/v1/config/frontend-upgrade/ack` | `JWT` | - | - |
 | POST | `/api/v1/config/frontend-upgrade/apply` | `JWT` | - | - |
 | POST | `/api/v1/config/frontend-upgrade/check` | `JWT` | - | - |
+| GET | `/api/v1/config/github-cdn/options` | `JWT` | - | - |
+| POST | `/api/v1/config/github-cdn/test` | `JWT` | - | - |
 | GET | `/api/v1/config/public/auth-ui` | `公开` | - | - |
 | GET | `/api/v1/config/system-runtime-log` | `JWT` | query:lines=0 | - |
 | GET | `/api/v1/config/system-runtime-log/stream` | `API Key/JWT` | query:lines=0 | - |
@@ -220,7 +233,7 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | GET | `/api/v1/config/{key}` | `JWT` | path:key | - |
 | PATCH | `/api/v1/config/{key}` | `JWT` | path:key | JSON object |
 
-### 数据库与同步（22 条）
+### 数据库与同步（25 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -236,6 +249,9 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | GET | `/api/v1/database/articles/online/check` | `JWT` | query:force=false<br>query:repo_url | - |
 | POST | `/api/v1/database/articles/online/update` | `JWT` | query:force=false<br>query:scope=all<br>query:repo_url | - |
 | GET | `/api/v1/database/articles/online/update-status` | `JWT` | - | - |
+| POST | `/api/v1/database/articles/release/export` | `JWT` | - | - |
+| POST | `/api/v1/database/articles/release/publish` | `JWT` | - | - |
+| GET | `/api/v1/database/articles/release/status` | `JWT` | - | - |
 | DELETE | `/api/v1/database/articles/website/{website}` | `JWT` | path:website | - |
 | GET | `/api/v1/database/mode` | `JWT` | - | - |
 | POST | `/api/v1/database/number/refresh` | `JWT` | - | - |
@@ -246,6 +262,18 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 | POST | `/api/v1/database/settings/import` | `JWT` | - | 设置备份上传表单<br><small>file</small> |
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
+
+### R18 数据库与 OTA（7 条）
+
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/r18/dump/status` | `JWT` | - | - |
+| POST | `/api/v1/r18/dump/import` | `JWT` | - | - |
+| POST | `/api/v1/r18/dump/import-manual` | `JWT` | - | R18 全量数据库上传表单<br><small>file: `.sql.gz` 或 `.gz`</small> |
+| GET | `/api/v1/r18/update-source` | `JWT` | - | - |
+| POST | `/api/v1/r18/update-source/check` | `JWT` | - | - |
+| POST | `/api/v1/r18/ota/export` | `JWT` | - | - |
+| POST | `/api/v1/r18/ota/publish` | `JWT` | - | - |
 
 ### 任务计划（11 条）
 
