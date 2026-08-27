@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-08-26**。本次共盘点 **182 条 `/api/` 路由**，包括鉴权接口、公开图片/播放接口、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-08-27**。本次共盘点 **183 条 `/api/` 路由**，包括鉴权接口、公开图片/播放接口、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -63,7 +63,7 @@ curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
 
 ### R18 数据库调用
 
-R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/status` 查看本地版本、行数和当前任务，再调用 `POST /api/v1/r18/update-source/check` 检查增量源；全量在线导入使用 `POST /api/v1/r18/dump/import`。本地 `.sql.gz` 或 `.gz` 文件通过 multipart 上传到 `POST /api/v1/r18/dump/import-manual` 的 `file` 字段。
+R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/status` 查看本地版本、行数和当前任务，再调用 `POST /api/v1/r18/update-source/check` 检查增量源；返回可用增量链条后调用 `POST /api/v1/r18/update-source/apply` 重新校验并启动下载、校验和导入。若返回 `baseline_pending`，应等待增量基线就绪后再检查。全量在线导入使用 `POST /api/v1/r18/dump/import`。本地 `.sql.gz` 或 `.gz` 文件通过 multipart 上传到 `POST /api/v1/r18/dump/import-manual` 的 `file` 字段。
 
 `POST /api/v1/r18/ota/export` 和 `POST /api/v1/r18/ota/publish` 分别启动 R18 OTA 包导出与发布任务。服务端在成功导入后才替换本地可用数据，异常文件不会覆盖上一份有效数据库。
 
@@ -263,7 +263,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
 
-### R18 数据库与 OTA（7 条）
+### R18 数据库与 OTA（8 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -272,6 +272,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/r18/dump/import-manual` | `JWT` | - | R18 全量数据库上传表单<br><small>file: `.sql.gz` 或 `.gz`</small> |
 | GET | `/api/v1/r18/update-source` | `JWT` | - | - |
 | POST | `/api/v1/r18/update-source/check` | `JWT` | - | - |
+| POST | `/api/v1/r18/update-source/apply` | `JWT` | - | - |
 | POST | `/api/v1/r18/ota/export` | `JWT` | - | - |
 | POST | `/api/v1/r18/ota/publish` | `JWT` | - | - |
 
@@ -641,6 +642,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `key` | string | 是 | |
 | `template_key` | string | 是 | |
 | `payload` | object | 是 | |
+| `sample_number` | string \| null | 否 | null |
 
 ### TmdbImagePayload（`TmdbImagePayload`）
 
