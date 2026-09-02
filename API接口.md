@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-08-27**。本次共盘点 **183 条 `/api/` 路由**，包括鉴权接口、公开图片/播放接口、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-02**。本次共盘点 **256 条 `/api/` 路由**，包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -31,6 +31,8 @@
 `API Key/JWT` 当前也兼容 `?api_key=`、`?access_token=` 等查询参数，但 URL 会进入代理、浏览器和访问日志，外部程序应使用 Header。
 
 访问令牌不是 Emby API Key。AVDB 服务端使用自己的配置访问 Emby、TMDB、Gfriends 或 Jalbum；外部程序不要发送这些上游凭证。
+
+JavDB 接口还会使用服务端在 **设置 → 个人 → 在线账户** 中保存的 JavDB 会话。浏览公开内容的接口会在没有会话时继续工作；正片播放、个人收藏/清单、想看/看过、TOP 250 和订阅检查/同步等需要上游登录的操作会在会话缺失或过期时返回鉴权或上游错误。JavDB 用户名和密码不作为 Avdb API 的调用凭证传递。
 
 ### 登录取得 JWT
 
@@ -129,7 +131,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（16 条）
+### 资源与下载（17 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -141,7 +143,8 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path</small> |
 | POST | `/api/v1/articles/import/excel` | `JWT` | - | 资源文件上传表单<br><small>file</small> |
 | POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids</small> |
-| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, date_range, number</small> |
+| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, include_r18_high_res_cover, date_range, number</small> |
+| POST | `/api/v1/articles/library-status` | `JWT` | - | ArticleLibraryStatusQuery<br><small>numbers（最多 100 个）</small> |
 | GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword | - |
 | GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
 | GET | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number<br>query:source_url<br>query:kind=gallery<br>query:position=0<br>query:high_resolution=false | - |
@@ -263,7 +266,87 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
 
-### R18 数据库与 OTA（8 条）
+### JavDB 在线资源与订阅（71 条）
+
+本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
+
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/javdb/account` | `API Key/JWT` | - | - | 读取服务端保存的 JavDB 登录状态 |
+| POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | JavdbLoginPayload<br><small>username, password</small> | 保存加密会话 Token |
+| POST | `/api/v1/javdb/account/logout` | `API Key/JWT` | - | - | 清除保存的 JavDB 会话 |
+| GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 影片订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 演员订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 系列订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size | - | 已完成订阅列表 |
+| GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page<br>query:page_size | - | 番号黑名单 |
+| POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | JavdbSubscriptionBlacklistForm<br><small>numbers, reason</small> | 添加一个或多个番号黑名单 |
+| DELETE | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | - | 删除番号黑名单 |
+| POST | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | - | JavdbActorSubscriptionForm | 创建演员订阅 |
+| POST | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | - | JavdbSeriesSubscriptionForm | 创建系列订阅 |
+| PUT | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbActorSubscriptionForm | 更新演员订阅 |
+| PUT | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSeriesSubscriptionForm | 更新系列订阅 |
+| DELETE | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除演员订阅 |
+| DELETE | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除系列订阅 |
+| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查演员订阅；需 JavDB 登录 |
+| POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查系列订阅；需 JavDB 登录 |
+| GET | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | - | 读取订阅默认资源规则 |
+| PUT | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | JavdbSubscriptionDefaultRuleForm | 保存订阅默认资源规则 |
+| GET | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | - | 读取排行榜自动订阅配置 |
+| PUT | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | JavdbRankingSubscriptionForm | 保存排行榜自动订阅配置 |
+| GET | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | - | 读取 TOP 250 自动订阅配置 |
+| PUT | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | JavdbTop250SubscriptionForm | 保存 TOP 250 自动订阅配置 |
+| POST | `/api/v1/javdb/subscriptions` | `API Key/JWT` | - | JavdbSubscriptionForm | 创建影片订阅 |
+| POST | `/api/v1/javdb/subscriptions/share/export` | `API Key/JWT` | - | JavdbSubscriptionShareOptions | 导出 AVDBSHARE 分享码 |
+| POST | `/api/v1/javdb/subscriptions/share/analyze` | `API Key/JWT` | - | JavdbSubscriptionShareTextForm | 分析 AVDBSHARE 或 DBO 分享码 |
+| POST | `/api/v1/javdb/subscriptions/share/import` | `API Key/JWT` | - | JavdbSubscriptionShareImportForm | 预览后导入订阅分享码 |
+| POST | `/api/v1/javdb/subscriptions/sync` | `API Key/JWT` | - | - | 同步 JavDB 想看；需 JavDB 登录 |
+| POST | `/api/v1/javdb/subscriptions/check-all` | `API Key/JWT` | query:kind=movie | - | 检查全部订阅；需 JavDB 登录 |
+| PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSubscriptionForm | 更新影片订阅 |
+| DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除影片订阅 |
+| POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；需 JavDB 登录 |
+| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商或分类/标签；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all | - | 读取在线标签 |
+| GET | `/api/v1/javdb/actors/{actor_id}` | `API Key/JWT` | path:actor_id | - | 演员详情与关联作品 |
+| GET | `/api/v1/javdb/series/{series_id}` | `API Key/JWT` | path:series_id | - | 系列详情与关联作品 |
+| GET | `/api/v1/javdb/codes/{code_id}` | `API Key/JWT` | path:code_id | - | 番号详情 |
+| GET | `/api/v1/javdb/makers/{maker_id}` | `API Key/JWT` | path:maker_id | - | 片商详情 |
+| POST | `/api/v1/javdb/actors/{actor_id}/collection` | `API Key/JWT` | path:actor_id | JavdbActorCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏演员；需 JavDB 登录 |
+| POST | `/api/v1/javdb/codes/{code_id}/collection` | `API Key/JWT` | path:code_id | JavdbCodeCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏番号；需 JavDB 登录 |
+| POST | `/api/v1/javdb/makers/{maker_id}/collection` | `API Key/JWT` | path:maker_id | JavdbMakerCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏片商；需 JavDB 登录 |
+| POST | `/api/v1/javdb/series/{series_id}/collection` | `API Key/JWT` | path:series_id | JavdbSeriesCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏系列；需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/latest` | `API Key/JWT` | query:type=all<br>query:filter_by=all<br>query:sort_by=update<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 最新影片列表 |
+| GET | `/api/v1/javdb/rankings` | `API Key/JWT` | query:type=0<br>query:period=daily | - | 日/周/月排行榜 |
+| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id<br>query:main_filter=all<br>query:actor_id<br>query:list_id<br>query:code_id<br>query:series_id<br>query:series_type<br>query:maker_id<br>query:mcps<br>query:year<br>query:type=all<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 按分类、标签、演员、系列、片商等筛选影片 |
+| GET | `/api/v1/javdb/rankings/playback` | `API Key/JWT` | query:filter_by=all<br>query:period=daily | - | 热播影片 |
+| GET | `/api/v1/javdb/movies/recommend` | `API Key/JWT` | query:type<br>query:period | - | 推荐影片 |
+| GET | `/api/v1/javdb/reviews/hotly` | `API Key/JWT` | query:period=daily | - | 热门评论/评测 |
+| GET | `/api/v1/javdb/movies/top` | `API Key/JWT` | query:period<br>query:type=all<br>query:type_value<br>query:start_rank=1<br>query:ignore_watched=false<br>query:page=1<br>query:limit=50 | - | TOP 250；账户筛选需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/may-also-like` | `API Key/JWT` | query:movie_id* | - | 读取猜你喜欢；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/movies/{movie_id}/preview.m3u8` | `API Key/JWT` | path:movie_id | - | 获取预告片 HLS 播放清单 |
+| GET | `/api/v1/javdb/movies/{movie_id}/play` | `API Key/JWT` | path:movie_id<br>query:source_id | - | 正片播放；需 JavDB 登录和上游权限 |
+| GET | `/api/v1/javdb/preview/assets` | `API Key/JWT` | query:url*<br>query:movie_id* | - | 代理预览资源 |
+| POST | `/api/v1/javdb/movies/{movie_id}/review` | `API Key/JWT` | path:movie_id | JavdbMovieReviewPayload<br><small>status, score, content</small> | 保存想看/看过、评分和评论；需 JavDB 登录 |
+| DELETE | `/api/v1/javdb/movies/{movie_id}/review` | `API Key/JWT` | path:movie_id<br>query:review_id | - | 删除影片评论或观影状态；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_codes` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的番号；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_actors` | `API Key/JWT` | query:page=1<br>query:limit=60 | - | 当前用户收藏的演员；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_series` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的系列；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_makers` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的片商；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/review_movies` | `API Key/JWT` | query:status=want_watch<br>query:type=0<br>query:sort_by=create<br>query:order_by=desc<br>query:page=1<br>query:limit=48 | - | 当前用户想看/看过列表；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/recent_viewed` | `API Key/JWT` | - | - | 当前用户最近浏览；需 JavDB 登录 |
+| GET | `/api/v1/javdb/lists/simple` | `API Key/JWT` | query:movie_id | - | 读取可加入的清单；需 JavDB 登录 |
+| GET | `/api/v1/javdb/lists/related` | `API Key/JWT` | query:movie_id*<br>query:page=1<br>query:limit=15 | - | 读取影片相关清单 |
+| GET | `/api/v1/javdb/lists/{list_id}` | `API Key/JWT` | path:list_id | - | 读取清单详情；需 JavDB 登录 |
+| POST | `/api/v1/javdb/lists/{list_id}/movie` | `API Key/JWT` | path:list_id | JavdbListMovieActionPayload<br><small>movie_id, action=add/remove</small> | 添加或移除清单影片；需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/{movie_id}` | `API Key/JWT` | path:movie_id<br>query:from_rankings=false | - | 影片详情；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/movies/{movie_id}/magnets` | `API Key/JWT` | path:movie_id<br>query:number | - | 读取在线磁链；可选 JavDB 会话 |
+| POST | `/api/v1/javdb/movies/{movie_id}/comment-resources/sync` | `API Key/JWT` | path:movie_id | - | 提取评论区磁力/ED2K 资源 |
+| GET | `/api/v1/javdb/movies/{movie_id}/comment-resources` | `API Key/JWT` | path:movie_id | - | 读取已提取的评论区资源 |
+| GET | `/api/v1/javdb/movies/{movie_id}/reviews` | `API Key/JWT` | path:movie_id<br>query:page=1<br>query:limit=15 | - | 读取影片评论与相关清单 |
+
+订阅列表接口的 `page`、`page_size` 均为可选，`page` 从 1 开始、`page_size` 范围为 1–100；不传分页参数时保留旧版数组响应，传入后返回 `items/page/page_size/total/total_pages/has_next` 等分页信息。评论区资源提取通常先调用 `sync`，再读取对应的 GET 接口。
+
+### R18 数据库与 OTA（9 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -273,6 +356,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/r18/update-source` | `JWT` | - | - |
 | POST | `/api/v1/r18/update-source/check` | `JWT` | - | - |
 | POST | `/api/v1/r18/update-source/apply` | `JWT` | - | - |
+| POST | `/api/v1/r18/dump/clear` | `JWT` | - | - |
 | POST | `/api/v1/r18/ota/export` | `JWT` | - | - |
 | POST | `/api/v1/r18/ota/publish` | `JWT` | - | - |
 
@@ -450,8 +534,17 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `in_stock` | boolean \| null | 否 | |
 | `emby_in_library` | boolean \| null | 否 | |
 | `emby_deleted` | boolean \| null | 否 | |
+| `include_r18_high_res_cover` | boolean \| null | 否 | `false` |
 | `date_range` | object \| null | 否 | |
 | `number` | string \| null | 否 | |
+
+### ArticleLibraryStatusQuery（`ArticleLibraryStatusQuery`）
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `numbers` | string[] | 否 | `[]` |
+
+最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态。
 
 ### 管理员关闭两步验证表单（`Body_disable_2fa_by_admin_api_v1_users_2fa_disable_admin_post`）
 
@@ -650,6 +743,139 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | --- | --- | --- | --- |
 | `file_path` | string | 是 | |
 
+### JavDB 请求体模型
+
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅71-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+
+#### JavdbLoginPayload
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `username` | string | 是 | |
+| `password` | string | 是 | |
+
+#### JavdbMovieReviewPayload
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `status` | `want_watch \| watched` | 是 | |
+| `score` | integer，0–10 | 否 | `0` |
+| `content` | string，最长 5000 字符 | 否 | `""` |
+
+#### JavdbListMovieActionPayload
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `movie_id` | string | 是 | |
+| `action` | `add \| remove` | 是 | |
+
+#### JavDB 收藏请求体
+
+`JavdbActorCollectionPayload`、`JavdbCodeCollectionPayload`、`JavdbMakerCollectionPayload` 和 `JavdbSeriesCollectionPayload` 的结构相同：
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `action` | `collect \| uncollect` | 是 | |
+
+#### JavdbSubscriptionRuleForm（公共订阅字段）
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `mode` | `strict \| wash \| pre_download` | 否 | `strict` |
+| `quality` | `any \| hd \| uhd` | 否 | `hd` |
+| `require_cnsub` | boolean | 否 | `true` |
+| `require_uncensored` | boolean | 否 | `false` |
+| `min_size_mb` | number，≥0 | 否 | `0` |
+| `max_size_mb` | number，≥0 | 否 | `0` |
+| `max_files` | integer，≥0 | 否 | `0` |
+| `start_date` | date \| null | 否 | `null` |
+| `expire_days` | integer，≥0 | 否 | `0` |
+
+`0` 表示对应条件不限制。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm` 和 `JavdbSeriesSubscriptionForm` 都继承这组公共字段。
+
+#### JavdbSubscriptionForm
+
+除公共订阅字段外还有：
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `movie_id` | string | 是 | |
+| `number` | string | 是 | |
+| `title` | string | 否 | `""` |
+| `cover_url` | string | 否 | `""` |
+| `active` | boolean | 否 | `true` |
+
+#### JavdbSubscriptionDefaultRuleForm
+
+只包含 [公共订阅字段](#javdbsubscriptionruleform公共订阅字段)，用于保存影片、演员和系列订阅的默认规则。
+
+#### JavdbRankingSubscriptionForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `enabled` | boolean | 否 | `false` |
+| `periods` | `daily[] \| weekly[] \| monthly[]`，最多 3 项 | 否 | `["daily"]` |
+| `content_types` | `string[]`，值为 `0`、`1`、`2` 或 `3`，最多 4 项 | 否 | `["0","1","2","3"]` |
+
+#### JavdbTop250SubscriptionForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `enabled` | boolean | 否 | `false` |
+| `filter` | string | 否 | `all` |
+| `ignore_watched` | boolean | 否 | `false` |
+
+#### JavdbActorSubscriptionForm
+
+除公共订阅字段外还有：
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `actor_id` | string | 是 | |
+| `actor_name` | string | 否 | `""` |
+| `avatar_url` | string | 否 | `""` |
+| `include_category_ids` | string[]，最多 100 项 | 否 | `[]` |
+| `include_category_names` | string[]，最多 100 项 | 否 | `[]` |
+| `exclude_category_ids` | string[]，最多 100 项 | 否 | `[]` |
+| `exclude_category_names` | string[]，最多 100 项 | 否 | `[]` |
+| `active` | boolean | 否 | `true` |
+
+#### JavdbSeriesSubscriptionForm
+
+除公共订阅字段外还有：
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `series_id` | string | 是 | |
+| `series_type` | string | 是 | |
+| `series_name` | string | 否 | `""` |
+| `active` | boolean | 否 | `true` |
+
+#### JavdbSubscriptionBlacklistForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `numbers` | string | 是 | |
+| `reason` | string | 否 | `""` |
+
+`numbers` 可以包含一个或多个待加入黑名单的番号，具体分隔方式按页面输入提示处理。
+
+#### JavdbSubscriptionShareOptions
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `include_video` | boolean | 否 | `true` |
+| `include_actor` | boolean | 否 | `true` |
+| `include_series_sub_types` | string[]，最多 7 项 | 否 | `["0","1","2","3"]` |
+
+#### JavdbSubscriptionShareTextForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `share_text` | string，最长 8 MiB | 是 | |
+
+`JavdbSubscriptionShareImportForm` 同时包含 `JavdbSubscriptionShareTextForm` 和 `JavdbSubscriptionShareOptions` 的字段；分析接口只需要 `share_text`，导入接口还可以选择导入范围。
+
 ### 文件上传
 
 | 接口 | 表单字段 | 限制 |
@@ -696,10 +922,27 @@ curl -X POST "$AVDB_BASE_URL/api/v1/articles/search" \
     "in_stock": null,
     "emby_in_library": null,
     "emby_deleted": null,
+    "include_r18_high_res_cover": false,
     "date_range": null,
     "number": ""
   }'
 ~~~
+
+### JavDB 搜索与订阅
+
+~~~bash
+curl -G "$AVDB_BASE_URL/api/v1/javdb/search" \
+  -H "X-API-Key: $AVDB_API_TOKEN" \
+  --data-urlencode "q=ABP-001" \
+  --data-urlencode "type=movie" \
+  --data-urlencode "movie_type=all" \
+  --data-urlencode "page=1" \
+  --data-urlencode "limit=24"
+~~~
+
+搜索、详情、磁链和预告片接口由 AVDB 服务端按 [设置：个人](设置-个人) 中保存的 JavDB API 地址请求；如果接口需要登录，服务端还会携带已保存的 JavDB 会话。外部程序只需要发送自己的 Avdb `X-API-Key` 或 JWT，不要发送 JavDB 密码、会话 Token 或 Emby API Key。
+
+订阅分享建议先调用 `POST /api/v1/javdb/subscriptions/share/analyze`，确认返回的数量和重复项后，再调用 `POST /api/v1/javdb/subscriptions/share/import`。`POST /api/v1/javdb/movies/{movie_id}/comment-resources/sync` 用于启动评论区资源提取，之后通过同一影片的 `GET .../comment-resources` 读取提取结果。
 
 ### 手动提交磁链
 
