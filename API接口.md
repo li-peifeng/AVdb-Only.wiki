@@ -788,7 +788,9 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `min_size_mb` | number，≥0 | 否 | `0` |
 | `max_size_mb` | number，≥0 | 否 | `0` |
 | `max_files` | integer，≥0 | 否 | `0` |
-| `start_date` | date \| null | 否 | `null` |
+| `discovery_start_date` | date \| null | 否 | `null` |
+| `resource_start_date` | date \| null | 否 | `null` |
+| `start_date` | date \| null | 否 | 兼容旧客户端；新请求使用上面两个字段 |
 | `expire_days` | integer，≥0 | 否 | `0` |
 
 `0` 表示对应条件不限制。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm` 和 `JavdbSeriesSubscriptionForm` 都继承这组公共字段。
