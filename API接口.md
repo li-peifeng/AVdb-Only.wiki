@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-07**。本次共盘点 **279 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-09**。本次共盘点 **281 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -131,7 +131,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（19 条）
+### 资源与下载（21 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -149,13 +149,15 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
 | GET | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number<br>query:source_url<br>query:kind=thumb\|poster<br>query:position=0<br>query:high_resolution=false | - |
 | GET | `/api/v1/articles/javdb-gallery` | `API Key/JWT` | query:number*<br>query:existing_stills=0<br>query:force=false | - |
+| GET | `/api/v1/articles/javdb-rating` | `API Key/JWT` | query:number* | - |
 | GET | `/api/v1/articles/javdb-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:position=0 | - |
 | POST | `/api/v1/articles/r18-image-cache/clear` | `API Key/JWT` | - | - |
 | GET | `/api/v1/articles/r18-image-cache/stats` | `API Key/JWT` | - | - |
 | GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid<br>query:source_url<br>query:role=preview<br>query:position=0 | - |
 | GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid | - |
+| GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid | - |
 
-R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/ps`；附加剧照由 `javdb-gallery` 从 JavDB `preview_images` 读取并通过 AVDB 代理返回。JavDB 图片接口会校验候选属于当前番号，并检查实际图片内容与大小。
+R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/ps`；附加剧照由 `javdb-gallery` 从 JavDB `preview_images` 读取并通过 AVDB 代理返回。JavDB 图片接口会校验候选属于当前番号，并检查实际图片内容与大小。`{tid}/images` 继续返回资源库首阶段的快速图片列表，`{tid}/javdb-images` 用于独立的 JavDB 剧照第二阶段，便于页面先显示已有图片、再补齐后台候选。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby。
 
 ### Emby 媒体与播放（19 条）
 
