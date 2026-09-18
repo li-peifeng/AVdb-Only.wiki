@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-13**。本次共盘点 **285 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-18**。本次共盘点 **287 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增的接口包括无头像演员一键补全和在线演员映射简介回退。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -183,12 +183,13 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/articles/{tid}/emby-stream/file/{display_name}` | `公开` | path:tid<br>path:display_name<br>query:emby_item_id | - |
 | GET | `/api/v1/articles/{tid}/emby-stream/link` | `API Key/JWT` | path:tid<br>query:emby_item_id<br>query:title | - |
 
-### 演员（27 条）
+### 演员（28 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/actors` | `API Key/JWT` | query:keyword<br>query:page=1<br>query:page_size=0<br>query:missing_avatar=false<br>query:sort=ordered | - |
 | POST | `/api/v1/actors/bulk-delete` | `API Key/JWT` | - | ActorBulkDeletePayload<br><small>actors</small> |
+| POST | `/api/v1/actors/missing-avatar/complete` | `API Key/JWT` | - | ActorMissingAvatarCompletionPayload<br><small>fetch_avatar, update_tmdb_id, fetch_bio, avatar_sources</small> |
 | GET | `/api/v1/actors/duplicates` | `API Key/JWT` | - | - |
 | POST | `/api/v1/actors/duplicates/bulk-resolve` | `API Key/JWT` | - | ActorDuplicateBulkResolvePayload<br><small>items</small> |
 | POST | `/api/v1/actors/duplicates/cleanup-zero` | `API Key/JWT` | - | - |
@@ -273,7 +274,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
 
-### JavDB 在线资源与订阅（94 条）
+### JavDB 在线资源与订阅（95 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -316,7 +317,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/subscriptions/share/import` | `API Key/JWT` | - | JavdbSubscriptionShareImportForm | 预览后导入订阅分享码 |
 | POST | `/api/v1/javdb/subscriptions/sync` | `API Key/JWT` | - | - | 同步 JavDB 想看；需 JavDB 登录 |
 | POST | `/api/v1/javdb/subscriptions/check-all` | `API Key/JWT` | query:kind=movie | - | 检查全部订阅；需 JavDB 登录 |
-| POST | `/api/v1/javdb/subscriptions/batch` | `API Key/JWT` | - | JavdbSubscriptionBatchActionForm<br><small>action, ids</small> | 批量删除或标记完成影片订阅 |
+| POST | `/api/v1/javdb/subscriptions/batch` | `API Key/JWT` | - | JavdbSubscriptionBatchActionForm<br><small>kind, action, ids</small> | 批量启用、暂停、删除影片/演员订阅；影片还支持标记完成 |
 | POST | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | query:kind=movie<br>query:subscription_id | - | 启动后台订阅检查任务 |
 | GET | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | - | - | 读取运行中的订阅检查任务及进度 |
 | GET | `/api/v1/javdb/subscriptions/check-tasks/closed` | `API Key/JWT` | - | - | 读取已关闭的订阅检查任务面板状态 |
@@ -332,6 +333,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1<br>query:limit=50 | - | 按有码、无码或欧美分类读取演员列表；需 JavDB 登录 |
 | GET | `/api/v1/javdb/actors/recommend` | `API Key/JWT` | - | - | 读取推荐、新人、月榜和 FANZA(DMM) 演员；需 JavDB 登录 |
 | GET | `/api/v1/javdb/actors/{actor_id}` | `API Key/JWT` | path:actor_id | - | 演员详情与关联作品 |
+| GET | `/api/v1/javdb/actors/{actor_id}/mapping-biography` | `API Key/JWT` | path:actor_id<br>query:names<br>query:tmdb_id | - | JavDB 演员缺少资料时，按演员映射名称/TMDB ID 读取补充简介 |
 | GET | `/api/v1/javdb/series/{series_id}` | `API Key/JWT` | path:series_id | - | 系列详情与关联作品 |
 | GET | `/api/v1/javdb/codes/{code_id}` | `API Key/JWT` | path:code_id | - | 番号详情 |
 | GET | `/api/v1/javdb/makers/{maker_id}` | `API Key/JWT` | path:maker_id | - | 片商详情 |
@@ -492,6 +494,17 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
 | `actors` | ActorBulkDeleteItem[] | 是 | |
+
+### ActorMissingAvatarCompletionPayload（`ActorMissingAvatarCompletionPayload`）
+
+用于启动无头像演员后台补全；接口会先取得当前全部无头像演员快照，不受网页当前分页限制。必须至少选择头像、TMDB ID 或简介中的一项；选择补全头像时至少提供一个头像源。
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `fetch_avatar` | boolean | 否 | `true` |
+| `update_tmdb_id` | boolean | 否 | `true` |
+| `fetch_bio` | boolean | 否 | `true` |
+| `avatar_sources` | string[]，值为 `tmdb` 或 `gfriends` | 否 | |
 
 ### ActorDeletePayload（`ActorDeletePayload`）
 
@@ -782,7 +795,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅94-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅95-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
@@ -963,8 +976,11 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `action` | `delete \| complete` | 是 | |
+| `kind` | `movie \| actor` | 否 | `movie` |
+| `action` | `delete \| complete \| enable \| pause` | 是 | |
 | `ids` | integer[]，1–100 项 | 是 | |
+
+`kind=movie` 支持删除、标记完成、启用和暂停；`kind=actor` 支持删除、启用和暂停。删除演员订阅会级联删除其明确拥有的影片子订阅，删除影片订阅会按订阅规则加入例外黑名单。
 
 #### JavdbDirectorCollectionPayload
 
@@ -999,6 +1015,32 @@ X-API-Key: YOUR_AVDB_API_TOKEN
 ~~~
 
 该接口只返回 Avdb 本地映射表，不返回 Emby 实时演员；`keyword` 是名称、别名或 TMDB ID 的完整字段匹配，不是包含式模糊搜索。完整示例和字段说明见 [访问令牌](访问令牌)。
+
+### 在线演员映射简介回退
+
+~~~http
+GET /api/v1/javdb/actors/{actor_id}/mapping-biography?names=演员名称,别名&tmdb_id=12345
+X-API-Key: YOUR_AVDB_API_TOKEN
+~~~
+
+该接口只读取 Avdb 本地演员映射表中的可用简介，供 JavDB 演员详情在上游缺少出生地或其他资料时补充展示。`actor_id` 是 JavDB 演员详情 ID，不是 Avdb 映射表的整数 `id`；`names` 是逗号分隔的已知演员名称，`tmdb_id` 可选。接口不会修改 Emby 或映射表。
+
+### 无头像演员一键补全
+
+~~~http
+POST /api/v1/actors/missing-avatar/complete
+Authorization: Bearer YOUR_AVDB_JWT
+Content-Type: application/json
+
+{
+  "fetch_avatar": true,
+  "update_tmdb_id": true,
+  "fetch_bio": true,
+  "avatar_sources": ["tmdb", "gfriends"]
+}
+~~~
+
+接口需要已启用 Emby 演员信息补齐和有效 TMDB API Key。成功后返回后台任务快照；任务会处理启动时取得的全部无头像演员，不会因为网页当前页变化而改变目标范围。
 
 ### 资源搜索
 
