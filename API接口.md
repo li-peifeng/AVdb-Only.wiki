@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-18**。本次共盘点 **287 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增的接口包括无头像演员一键补全和在线演员映射简介回退。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-22**。本次共盘点 **288 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增的接口包括无头像演员一键补全、在线演员映射简介回退和 JavDB Authorization 登录。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -274,7 +274,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
 
-### JavDB 在线资源与订阅（95 条）
+### JavDB 在线资源与订阅（96 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -282,6 +282,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/javdb/account` | `API Key/JWT` | - | - | 读取服务端保存的 JavDB 登录状态 |
 | POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | JavdbLoginPayload<br><small>username, password</small> | 保存加密会话 Token |
+| POST | `/api/v1/javdb/account/login/authorization` | `API Key/JWT` | - | JavdbAuthorizationLoginPayload<br><small>authorization</small> | 验证并加密保存现有 Authorization 凭据，不创建新登录会话 |
 | POST | `/api/v1/javdb/account/logout` | `API Key/JWT` | - | - | 清除保存的 JavDB 会话 |
 | GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:sort_by=create_time<br>query:sort_order=desc | - | 影片订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 演员订阅；不带分页参数时保持数组兼容 |
@@ -795,7 +796,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅95-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅96-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
@@ -803,6 +804,14 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- |
 | `username` | string | 是 | |
 | `password` | string | 是 | |
+
+#### JavdbAuthorizationLoginPayload
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `authorization` | string，1–4096 字符 | 是 | |
+
+`authorization` 可填写 Bearer Token、完整的单行 `Authorization` 请求头或原始 Token。服务端先验证现有凭据，再加密保存；凭据无效时不会替换已保存的登录信息。
 
 #### JavdbMovieReviewPayload
 
