@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-22**。本次共盘点 **288 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增的接口包括无头像演员一键补全、在线演员映射简介回退和 JavDB Authorization 登录。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-23**。本次共盘点 **290 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增的接口包括无头像演员一键补全、在线演员映射简介回退、JavDB Authorization 登录和订阅资源来源优先级配置。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -274,7 +274,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
 
-### JavDB 在线资源与订阅（96 条）
+### JavDB 在线资源与订阅（98 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -308,6 +308,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查片商、清单、番号或导演订阅；需 JavDB 登录 |
 | GET | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | - | 读取订阅默认资源规则 |
 | PUT | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | JavdbSubscriptionDefaultRuleForm | 保存订阅默认资源规则 |
+| GET | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | - | 读取订阅资源来源优先级；未配置时返回默认顺序 |
+| PUT | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | JavdbSubscriptionResourcePriorityForm | 保存订阅资源来源优先级 |
 | GET | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | - | 读取排行榜自动订阅配置 |
 | PUT | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | JavdbRankingSubscriptionForm | 保存排行榜自动订阅配置 |
 | GET | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | - | 读取 TOP 250 自动订阅配置 |
@@ -796,7 +798,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅96-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅98-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
@@ -884,6 +886,14 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `save_path` | string | 否 | `""` |
 | `save_path_label` | string | 否 | `""` |
 | `sync_existing` | boolean | 否 | `false`；为 `true` 时同步未完成的现有订阅 |
+
+#### JavdbSubscriptionResourcePriorityForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `sources` | `resource_library \| online \| comment` 数组，恰好 3 项且不可重复 | 是 | 默认 `resource_library, online, comment` |
+
+数组顺序即优先顺序，必须且只能包含三种来源各一次。`resource_library` 表示 AVdb 本地资源库磁力，`online` 表示 JavDB 影片页磁力，`comment` 表示 JavDB 评论区磁力。
 
 #### JavdbRankingSubscriptionForm
 
