@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-23**。本次共盘点 **290 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增的接口包括无头像演员一键补全、在线演员映射简介回退、JavDB Authorization 登录和订阅资源来源优先级配置。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-26**。本次共盘点 **292 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增内容包括本地字幕扫描状态/启动接口、JavDB 订阅优先模式，以及影片搜索筛选参数。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -244,7 +244,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/config/{key}` | `JWT` | path:key | - |
 | PATCH | `/api/v1/config/{key}` | `JWT` | path:key | JSON object |
 
-### 数据库与同步（25 条）
+### 数据库与同步（27 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -265,6 +265,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/database/articles/release/status` | `JWT` | - | - |
 | DELETE | `/api/v1/database/articles/website/{website}` | `JWT` | path:website | - |
 | GET | `/api/v1/database/mode` | `JWT` | - | - |
+| GET | `/api/v1/database/local-subtitles/scan-status` | `JWT` | - | - |
+| POST | `/api/v1/database/local-subtitles/scan` | `JWT` | - | LocalSubtitleScanRequest<br><small>full=false</small> |
 | POST | `/api/v1/database/number/refresh` | `JWT` | - | - |
 | GET | `/api/v1/database/number/refresh-status` | `JWT` | - | - |
 | DELETE | `/api/v1/database/records/download-log` | `JWT` | - | - |
@@ -273,6 +275,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/database/settings/import` | `JWT` | - | 设置备份上传表单<br><small>file</small> |
 | POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
 | GET | `/api/v1/database/stats` | `JWT` | - | - |
+
+`GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
 ### JavDB 在线资源与订阅（98 条）
 
@@ -331,7 +335,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSubscriptionForm | 更新影片订阅 |
 | DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除影片订阅 |
 | POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；需 JavDB 登录 |
-| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商或分类/标签；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商或分类/标签；影片搜索可用 `all`、`magnets`、`can_play`、`subtitle` 筛选；可选 JavDB 会话 |
 | GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all | - | 读取在线标签 |
 | GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1<br>query:limit=50 | - | 按有码、无码或欧美分类读取演员列表；需 JavDB 登录 |
 | GET | `/api/v1/javdb/actors/recommend` | `API Key/JWT` | - | - | 读取推荐、新人、月榜和 FANZA(DMM) 演员；需 JavDB 登录 |
@@ -591,7 +595,15 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- |
 | `numbers` | string[] | 否 | `[]` |
 
-最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态。
+最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态，以及 `local_subtitle_matches` 字段（番号到本地字幕匹配结果的映射）。
+
+### LocalSubtitleScanRequest（`LocalSubtitleScanRequest`）
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `full` | boolean | 否 | `false` |
+
+手动启动字幕扫描时使用；`false` 为增量扫描，`true` 为完整扫描。
 
 ### 管理员关闭两步验证表单（`Body_disable_2fa_by_admin_api_v1_users_2fa_disable_admin_post`）
 
@@ -848,10 +860,11 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `mode` | `strict \| wash \| pre_download` | 否 | `strict` |
+| `mode` | `strict \| priority \| wash \| pre_download` | 否 | `strict` |
 | `quality` | `any \| hd \| uhd` | 否 | `hd` |
 | `require_cnsub` | boolean | 否 | `true` |
-| `require_uncensored` | boolean | 否 | `false` |
+| `uncensored_mode` | `force \| allow \| forbid \| null` | 否 | `null`（服务端按“禁止破解”处理） |
+| `require_uncensored` | boolean | 否 | `false`（兼容旧客户端） |
 | `min_size_mb` | number，≥0 | 否 | `0` |
 | `max_size_mb` | number，≥0 | 否 | `0` |
 | `max_files` | integer，≥0 | 否 | `0` |
@@ -860,7 +873,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `start_date` | date \| null | 否 | 兼容旧客户端；新请求使用上面两个字段 |
 | `expire_days` | integer，≥0 | 否 | `0` |
 
-`0` 表示对应条件不限制。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm` 和 `JavdbSeriesSubscriptionForm` 都继承这组公共字段。
+`0` 表示对应条件不限制。`uncensored_mode` 分别表示强制破解、允许破解和禁止破解；旧客户端只发送 `require_uncensored` 时仍会兼容转换。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm` 和 `JavdbSeriesSubscriptionForm` 都继承这组公共字段。
 
 #### JavdbSubscriptionForm
 
