@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-26**。本次共盘点 **292 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增内容包括本地字幕扫描状态/启动接口、JavDB 订阅优先模式，以及影片搜索筛选参数。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-30**。本次共盘点 **293 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增已完成订阅批量删除接口，并扩展订阅列表关键词、链接类型、分类影片资源筛选和手动提交下载的可选详情字段。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -140,7 +140,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/articles/download/batch` | `JWT` | query:tids | - |
 | GET | `/api/v1/articles/download/manul` | `API Key/JWT` | query:tid<br>query:downloader<br>query:save_path | - |
 | GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids<br>query:downloader<br>query:save_path | - |
-| POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path</small> |
+| POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
 | POST | `/api/v1/articles/import/excel` | `JWT` | - | 资源文件上传表单<br><small>file</small> |
 | POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids</small> |
 | POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, include_r18_high_res_cover, date_range, number</small> |
@@ -278,7 +278,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 `GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
-### JavDB 在线资源与订阅（98 条）
+### JavDB 在线资源与订阅（99 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -288,11 +288,12 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | JavdbLoginPayload<br><small>username, password</small> | 保存加密会话 Token |
 | POST | `/api/v1/javdb/account/login/authorization` | `API Key/JWT` | - | JavdbAuthorizationLoginPayload<br><small>authorization</small> | 验证并加密保存现有 Authorization 凭据，不创建新登录会话 |
 | POST | `/api/v1/javdb/account/logout` | `API Key/JWT` | - | - | 清除保存的 JavDB 会话 |
-| GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:sort_by=create_time<br>query:sort_order=desc | - | 影片订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:sort_by=create_time<br>query:sort_order=desc<br>query:keyword | - | 影片订阅；关键词匹配番号、标题和已匹配资源名；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 演员订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 系列订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | query:kind<br>query:page<br>query:page_size | - | 片商、清单、番号或导演聚合订阅；不带分页参数时保持数组兼容 |
-| GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size | - | 已完成订阅列表 |
+| GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 已完成订阅；关键词匹配番号、标题和已匹配资源名 |
+| POST | `/api/v1/javdb/subscriptions/completed/batch-delete` | `API Key/JWT` | - | JavdbCompletedSubscriptionBatchDeleteForm<br><small>ids（1–100 项）</small> | 删除所选完成归档；若父订阅仍在，后续检查可能重新发现影片 |
 | GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page<br>query:page_size | - | 番号与类别黑名单 |
 | POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 添加番号或类别黑名单 |
 | POST | `/api/v1/javdb/subscriptions/blacklist/test` | `API Key/JWT` | - | JavdbSubscriptionBlacklistTestForm<br><small>type, numbers, category_keywords</small> | 测试番号/类别黑名单；类别测试需 JavDB 登录 |
@@ -335,7 +336,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSubscriptionForm | 更新影片订阅 |
 | DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除影片订阅 |
 | POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；需 JavDB 登录 |
-| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商或分类/标签；影片搜索可用 `all`、`magnets`、`can_play`、`subtitle` 筛选；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商、导演、清单或标签；影片/标签结果可用 `all`、`magnets`、`can_play`、`subtitle` 筛选；可选 JavDB 会话 |
 | GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all | - | 读取在线标签 |
 | GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1<br>query:limit=50 | - | 按有码、无码或欧美分类读取演员列表；需 JavDB 登录 |
 | GET | `/api/v1/javdb/actors/recommend` | `API Key/JWT` | - | - | 读取推荐、新人、月榜和 FANZA(DMM) 演员；需 JavDB 登录 |
@@ -352,7 +353,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/directors/{director_id}/collection` | `API Key/JWT` | path:director_id | JavdbDirectorCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏导演；需 JavDB 登录 |
 | GET | `/api/v1/javdb/movies/latest` | `API Key/JWT` | query:type=all<br>query:filter_by=all<br>query:sort_by=update<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 最新影片列表 |
 | GET | `/api/v1/javdb/rankings` | `API Key/JWT` | query:type=0<br>query:period=daily | - | 日/周/月排行榜 |
-| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id<br>query:main_filter=all<br>query:actor_id<br>query:list_id<br>query:code_id<br>query:series_id<br>query:series_type<br>query:maker_id<br>query:mcps<br>query:year<br>query:type=all<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 按分类、标签、演员、系列、片商等筛选影片 |
+| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id<br>query:tag_ids<br>query:main_filter=all<br>query:movie_filter_by=all<br>query:actor_id<br>query:list_id<br>query:code_id<br>query:series_id<br>query:series_type<br>query:maker_id<br>query:director_id<br>query:publisher_id<br>query:mcps<br>query:year<br>query:duration<br>query:month<br>query:type=all<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 按分类/标签、演员、清单、导演等条件筛选影片；资源筛选可选 `all`、`magnets`、`can_play`、`subtitle` |
 | GET | `/api/v1/javdb/rankings/playback` | `API Key/JWT` | query:filter_by=all<br>query:period=daily | - | 热播影片 |
 | GET | `/api/v1/javdb/movies/recommend` | `API Key/JWT` | query:type<br>query:period | - | 推荐影片 |
 | GET | `/api/v1/javdb/reviews/hotly` | `API Key/JWT` | query:period=daily | - | 热门评论/评测 |
@@ -760,6 +761,17 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `magnet` | string | 是 | |
 | `downloader` | string | 否 | `115` |
 | `save_path` | string | 是 | |
+| `tid` | integer \| null | 否 | `null` |
+| `movie_id` | string \| null | 否 | `null` |
+| `number` | string \| null | 否 | `null` |
+| `title` | string \| null | 否 | `null` |
+| `resource_name` | string \| null | 否 | `null` |
+| `source_name` | string \| null | 否 | `null` |
+| `size_mb` | number \| null | 否 | `null` |
+| `preview_images` | string[] \| string \| null | 否 | `null` |
+| `detail_url` | string \| null | 否 | `null` |
+
+`magnet` 字段也接受 ED2K 链接；新增的可选字段用于丰富手动下载记录，不改变下载器目标与保存目录的选择。
 
 ### RuleForm（`RuleForm`）
 
@@ -810,7 +822,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅98-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅99-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
@@ -865,6 +877,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `require_cnsub` | boolean | 否 | `true` |
 | `uncensored_mode` | `force \| allow \| forbid \| null` | 否 | `null`（服务端按“禁止破解”处理） |
 | `require_uncensored` | boolean | 否 | `false`（兼容旧客户端） |
+| `link_type` | `all \| magnet \| ed2k` | 否 | `all` |
 | `min_size_mb` | number，≥0 | 否 | `0` |
 | `max_size_mb` | number，≥0 | 否 | `0` |
 | `max_files` | integer，≥0 | 否 | `0` |
@@ -873,7 +886,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `start_date` | date \| null | 否 | 兼容旧客户端；新请求使用上面两个字段 |
 | `expire_days` | integer，≥0 | 否 | `0` |
 
-`0` 表示对应条件不限制。`uncensored_mode` 分别表示强制破解、允许破解和禁止破解；旧客户端只发送 `require_uncensored` 时仍会兼容转换。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm` 和 `JavdbSeriesSubscriptionForm` 都继承这组公共字段。
+`0` 表示对应条件不限制。`uncensored_mode` 分别表示强制破解、允许破解和禁止破解；旧客户端只发送 `require_uncensored` 时仍会兼容转换。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm`、`JavdbSeriesSubscriptionForm` 和 `JavdbCollectionSubscriptionForm` 都继承这组公共字段。
 
 #### JavdbSubscriptionForm
 
@@ -906,7 +919,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- |
 | `sources` | `resource_library \| online \| comment` 数组，恰好 3 项且不可重复 | 是 | 默认 `resource_library, online, comment` |
 
-数组顺序即优先顺序，必须且只能包含三种来源各一次。`resource_library` 表示 AVdb 本地资源库磁力，`online` 表示 JavDB 影片页磁力，`comment` 表示 JavDB 评论区磁力。
+数组顺序即优先顺序，必须且只能包含三种来源各一次。`resource_library` 表示 AVdb 本地资源库磁力，`online` 表示 JavDB 影片页磁力，`comment` 表示 JavDB 评论区磁力或 ED2K 资源。
 
 #### JavdbRankingSubscriptionForm
 
@@ -1013,6 +1026,14 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `ids` | integer[]，1–100 项 | 是 | |
 
 `kind=movie` 支持删除、标记完成、启用和暂停；`kind=actor` 支持删除、启用和暂停。删除演员订阅会级联删除其明确拥有的影片子订阅，删除影片订阅会按订阅规则加入例外黑名单。
+
+#### JavdbCompletedSubscriptionBatchDeleteForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `ids` | integer[]，1–100 项 | 是 | |
+
+删除的是已完成归档，而不是活动订阅；响应中的 `requested`、`deleted` 和 `missing_ids` 分别表示请求数量、实际删除数量及已不存在的 ID。后续父订阅检查可能重新创建影片订阅。
 
 #### JavdbDirectorCollectionPayload
 
