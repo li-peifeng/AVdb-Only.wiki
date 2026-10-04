@@ -60,7 +60,7 @@
 ## 设置中心
 
 - **[下载工具](设置-下载工具)**
-  - 配置 qBittorrent、Transmission、迅雷、CloudNAS / CloudDrive、115。
+  - 配置 qBittorrent、Transmission、迅雷、CloudNAS / CloudDrive、115、OpenList 和 Aria（aria2）。
 - **[Emby](设置-Emby)**
   - 配置地址、API Key、操作用户、加密登录密码、媒体库、Webhook、刷新和演员资料补齐。
   - 配套的 Avdb Magic Tools 安装、图片、演员、首页和计划任务说明见 [Emby 插件](Emby插件)。
@@ -69,7 +69,7 @@
 - **[个人](设置-个人)**
   - 管理本地账户安全、菜单布局，以及 GitHub API Token、JavDB 等在线账户。
 - **[订阅、下载和字幕](设置-规则)**
-  - 配置 JavDB 自动订阅、资源来源顺序、同步联动，普通资源筛选与下载分流，以及本地字幕索引。
+  - 配置 JavDB 自动订阅、资源来源开关与顺序、订阅分享及同步联动，普通资源筛选与下载分流，以及本地字幕索引。
 - **[网络](设置-网络)**
   - 设置代理、应用/资源/R18 更新源、CF 过盾、MDC-NG 和 libtorrent。
 - **[图片缓存](设置-缓存)**

@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-09-30**。本次共盘点 **293 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增已完成订阅批量删除接口，并扩展订阅列表关键词、链接类型、分类影片资源筛选和手动提交下载的可选详情字段。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-10-04**。本次共盘点 **295 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增 OpenList、Aria2 连接测试接口，并扩展演员订阅关键词、资源来源开关、分享码导出/导入范围和采集任务通知参数。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -216,7 +216,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/actors/{actor_id}/tmdb-profiles` | `API Key/JWT` | path:actor_id<br>query:tmdb_id | - |
 | GET | `/api/v1/actors/{actor_id}/tmdb-suggestions` | `API Key/JWT` | path:actor_id<br>query:name | - |
 
-### 配置与运行状态（23 条）
+### 配置与运行状态（25 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -228,7 +228,9 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/config/downloader/115/qr/start` | `JWT` | query:device_type | - |
 | GET | `/api/v1/config/downloader/115/qr/status` | `JWT` | query:session_id | - |
 | GET | `/api/v1/config/downloader/115/root-folders` | `API Key/JWT` | query:cid<br>query:network<br>query:remote_url<br>query:remote_api_key | - |
+| POST | `/api/v1/config/downloader/aria2/test` | `JWT` | - | Aria2TestPayload<br><small>url, secret, username, password</small> |
 | GET | `/api/v1/config/downloader/directories` | `API Key/JWT` | query:downloader_id*<br>query:path | - |
+| POST | `/api/v1/config/downloader/openlist/test` | `JWT` | - | OpenListTestPayload<br><small>url, token, username, password, path</small> |
 | GET | `/api/v1/config/emby/libraries` | `JWT` | query:url<br>query:public_url<br>query:internal_url<br>query:api_key | - |
 | GET | `/api/v1/config/emby/users` | `JWT` | query:url<br>query:public_url<br>query:internal_url<br>query:api_key | - |
 | POST | `/api/v1/config/frontend-upgrade/ack` | `JWT` | - | - |
@@ -243,6 +245,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | DELETE | `/api/v1/config/{key}` | `JWT` | path:key | - |
 | GET | `/api/v1/config/{key}` | `JWT` | path:key | - |
 | PATCH | `/api/v1/config/{key}` | `JWT` | path:key | JSON object |
+
+连接测试使用请求体中的当前配置，不会保存下载器配置或创建下载任务。OpenList 返回可用 `tools`；Aria2 返回 `version`、`enabled_features` 和 `default_dir`。目录接口的 `downloader_id` 现支持 `openlist`、`aria2`：OpenList 返回已有子目录，Aria2 不提供目录列表、通过 `manual_input` 提示手动输入；已配置根目录存在时，路径限制在根目录及其子目录内。保存连接与目录使用 `POST /api/v1/config/`，配置键分别为 `Downloader.openlist`、`Downloader.aria2`，具体字段见 [下载工具](设置-下载工具)。
 
 ### 数据库与同步（27 条）
 
@@ -289,7 +293,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/account/login/authorization` | `API Key/JWT` | - | JavdbAuthorizationLoginPayload<br><small>authorization</small> | 验证并加密保存现有 Authorization 凭据，不创建新登录会话 |
 | POST | `/api/v1/javdb/account/logout` | `API Key/JWT` | - | - | 清除保存的 JavDB 会话 |
 | GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:sort_by=create_time<br>query:sort_order=desc<br>query:keyword | - | 影片订阅；关键词匹配番号、标题和已匹配资源名；不带分页参数时保持数组兼容 |
-| GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 演员订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 演员订阅；关键词匹配演员姓名或 ID；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 系列订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | query:kind<br>query:page<br>query:page_size | - | 片商、清单、番号或导演聚合订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 已完成订阅；关键词匹配番号、标题和已匹配资源名 |
@@ -313,8 +317,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查片商、清单、番号或导演订阅；需 JavDB 登录 |
 | GET | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | - | 读取订阅默认资源规则 |
 | PUT | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | JavdbSubscriptionDefaultRuleForm | 保存订阅默认资源规则 |
-| GET | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | - | 读取订阅资源来源优先级；未配置时返回默认顺序 |
-| PUT | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | JavdbSubscriptionResourcePriorityForm | 保存订阅资源来源优先级 |
+| GET | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | - | 读取订阅资源来源优先级及独立开关；未配置时返回默认顺序、全部开启 |
+| PUT | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | JavdbSubscriptionResourcePriorityForm | 保存订阅资源来源优先级及独立开关 |
 | GET | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | - | 读取排行榜自动订阅配置 |
 | PUT | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | JavdbRankingSubscriptionForm | 保存排行榜自动订阅配置 |
 | GET | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | - | 读取 TOP 250 自动订阅配置 |
@@ -754,6 +758,29 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `api_key` | string | 是 | |
 | `cid` | string \| null | 否 | `0` |
 
+### OpenListTestPayload（`OpenListTestPayload`）
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `url` | string | 是 | |
+| `token` | string | 否 | `""` |
+| `username` | string | 否 | `""` |
+| `password` | string | 否 | `""` |
+| `path` | string | 否 | `/` |
+
+Token 非空时优先使用，否则需要用户名和密码。`path` 是读取可用离线工具时使用的 OpenList 挂载路径；测试会校验认证与添加离线任务权限。
+
+### Aria2TestPayload（`Aria2TestPayload`）
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `url` | string | 是 | |
+| `secret` | string | 否 | `""` |
+| `username` | string | 否 | `""` |
+| `password` | string | 否 | `""` |
+
+`url` 为 HTTP(S) JSON-RPC 地址；`secret` 对应 RPC Secret，用户名和密码用于可选 HTTP 认证。Aria2 不接受 ED2K 下载链接。
+
 ### RawManualDownloadPayload（`RawManualDownloadPayload`）
 
 | 字段 | 类型 | 必填 | 默认值 |
@@ -796,6 +823,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `task_cron` | string | 是 | |
 | `thread_count` | integer | 否 | `5` |
 | `enable` | boolean | 否 | `false` |
+
+`task_args` 是 JSON 对象的字符串。色花堂与 X1080X 的增量、按页采集函数（`sync_sht_by_tid`、`sync_sht_by_max_page`、`sync_x1080_by_tid`、`sync_x1080_by_max_page`）支持 `send_notification` 布尔字段，例如 `"{\"send_notification\":false}"`；省略时默认为 `true`，设置 `false` 后关闭该任务的采集结果汇总通知，任务记录仍正常生成。
 
 ### TaskLogFilter（`TaskLogFilter`）
 
@@ -918,8 +947,11 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
 | `sources` | `resource_library \| online \| comment` 数组，恰好 3 项且不可重复 | 是 | 默认 `resource_library, online, comment` |
+| `enabled_sources` | object \| null；键为上述来源，值必须为 JSON boolean | 否 | `null`，保存时保留已有开关 |
 
 数组顺序即优先顺序，必须且只能包含三种来源各一次。`resource_library` 表示 AVdb 本地资源库磁力，`online` 表示 JavDB 影片页磁力，`comment` 表示 JavDB 评论区磁力或 ED2K 资源。
+
+读取时返回 `sources` 和包含三种来源的 `enabled_sources`，首次配置默认全部 `true`。更新可只提供某个来源的开关，例如 `{"sources":["resource_library","online","comment"],"enabled_sources":{"comment":false}}`；其他来源保留已有值。只保存 `sources` 不会重置开关，关闭的来源不再参与订阅资源读取和匹配。
 
 #### JavdbRankingSubscriptionForm
 
@@ -1008,6 +1040,13 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `include_video` | boolean | 否 | `true` |
 | `include_actor` | boolean | 否 | `true` |
 | `include_series_sub_types` | string[]，最多 7 项 | 否 | `["0","1","2","3"]` |
+| `include_collection_kinds` | `maker \| list \| code \| director` 数组，最多 4 项 | 否 | `["maker","list","code","director"]` |
+| `include_blacklist_types` | `number \| category` 数组，最多 2 项 | 否 | `["number","category"]` |
+| `include_ranking` | boolean | 否 | `true` |
+| `include_top250` | boolean | 否 | `true` |
+| `include_want_watch` | boolean | 否 | `true` |
+
+系列子类型 `0/1/2/3` 分别对应系列、片商、发行商、导演；与聚合订阅 `include_collection_kinds` 分开选择。数组传 `[]` 可排除对应范围，自动订阅字段设 `false` 可排除对应配置。导出包含已暂停订阅及规则，不包含成功归档、登录凭据或下载器连接配置。
 
 #### JavdbSubscriptionShareTextForm
 
@@ -1016,6 +1055,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `share_text` | string，最长 8 MiB | 是 | |
 
 `JavdbSubscriptionShareImportForm` 同时包含 `JavdbSubscriptionShareTextForm` 和 `JavdbSubscriptionShareOptions` 的字段；分析接口只需要 `share_text`，导入接口还可以选择导入范围。
+
+分析返回各类数量和 `new`、`exists_local`、`invalid`、`duplicates` 统计；导入跳过本地已有订阅、黑名单规则及自动订阅配置。想看自动订阅仅导入来源开关与同步时间，保留接收端其余调度设置；新导入自动订阅配置后，定时器会重新加载，并仍遵守接收端定期检查总开关与 JavDB 登录要求。
 
 #### JavdbSubscriptionBatchActionForm
 
