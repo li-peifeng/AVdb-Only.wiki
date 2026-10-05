@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-10-04**。本次共盘点 **295 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增 OpenList、Aria2 连接测试接口，并扩展演员订阅关键词、资源来源开关、分享码导出/导入范围和采集任务通知参数。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-10-05**。本次共盘点 **296 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期批量下载改为后台任务并新增进度查询接口；订阅黑名单和分享范围新增 `filename` 类型。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -131,13 +131,14 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（21 条）
+### 资源与下载（22 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/articles/categories` | `JWT` | - | - |
 | GET | `/api/v1/articles/download` | `JWT` | query:tid | - |
 | GET | `/api/v1/articles/download/batch` | `JWT` | query:tids | - |
+| GET | `/api/v1/articles/download/batch/tasks` | `API Key/JWT` | - | - |
 | GET | `/api/v1/articles/download/manul` | `API Key/JWT` | query:tid<br>query:downloader<br>query:save_path | - |
 | GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids<br>query:downloader<br>query:save_path | - |
 | POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
@@ -158,6 +159,28 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid | - |
 
 R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/ps`；附加剧照由 `javdb-gallery` 从 JavDB `preview_images` 读取并通过 AVDB 代理返回。JavDB 图片接口会校验候选属于当前番号，并检查实际图片内容与大小。`{tid}/images` 继续返回资源库首阶段的快速图片列表，`{tid}/javdb-images` 用于独立的 JavDB 剧照第二阶段，便于页面先显示已有图片、再补齐后台候选。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
+
+#### 后台批量下载任务
+
+`GET /api/v1/articles/download/batch` 按下载规则推送资源，`GET /api/v1/articles/download/manul/batch` 使用指定下载器和目录；`tids` 为英文逗号分隔的正整数 ID，重复 ID 会去重。两者现在立即返回后台任务快照，`code=0` 表示已入队；客户端应改为查询 `GET /api/v1/articles/download/batch/tasks` 跟踪结果，该接口只返回当前鉴权身份创建的任务。
+
+任务对象包含：
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `id` | string | 后台任务 ID |
+| `status` | `queued \| running \| completed \| failed` | 排队、执行中、执行结束、异常中止 |
+| `total` / `processed` | integer | 去重后的总数 / 已处理数量 |
+| `success_count` / `failed_count` | integer | 成功 / 失败推送数量 |
+| `message` | string | 当前提示或最终结果汇总 |
+| `created_at` | number | Unix 秒时间戳 |
+| `finished_at` | number \| null | 结束时间戳，未结束时为 `null` |
+| `success_tids` | integer[]，可选 | 少于 30 项的批次在处理后提供成功 ID |
+| `failed_items` | object[]，可选 | 少于 30 项的批次在处理后提供失败项，每项包含 `tid` 和 `message` |
+
+`completed` 表示本批处理已结束，可能仍有失败项，应同时检查 `failed_count`；`failed` 表示任务异常中止。成功数量表示向下载器提交成功，不表示文件已下载完成。逐项失败不会中断其余资源的推送。
+
+批次串行执行，排队与运行中合计最多 20 批，满额时返回队列已满提示。任务存于服务内存，重启后清空；已结束任务最多保留最新 100 条且不超过 24 小时，历史下载提交仍查询 [下载记录](下载记录)。
 
 ### Emby 媒体与播放（19 条）
 
@@ -298,11 +321,11 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | query:kind<br>query:page<br>query:page_size | - | 片商、清单、番号或导演聚合订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 已完成订阅；关键词匹配番号、标题和已匹配资源名 |
 | POST | `/api/v1/javdb/subscriptions/completed/batch-delete` | `API Key/JWT` | - | JavdbCompletedSubscriptionBatchDeleteForm<br><small>ids（1–100 项）</small> | 删除所选完成归档；若父订阅仍在，后续检查可能重新发现影片 |
-| GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page<br>query:page_size | - | 番号与类别黑名单 |
-| POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 添加番号或类别黑名单 |
-| POST | `/api/v1/javdb/subscriptions/blacklist/test` | `API Key/JWT` | - | JavdbSubscriptionBlacklistTestForm<br><small>type, numbers, category_keywords</small> | 测试番号/类别黑名单；类别测试需 JavDB 登录 |
-| PUT | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 更新番号或类别黑名单 |
-| DELETE | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | - | 删除番号或类别黑名单 |
+| GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page<br>query:page_size | - | 番号、类别与文件名黑名单 |
+| POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 添加番号、类别或文件名黑名单 |
+| POST | `/api/v1/javdb/subscriptions/blacklist/test` | `API Key/JWT` | - | JavdbSubscriptionBlacklistTestForm<br><small>type, numbers, category_keywords</small> | 测试番号/类别/文件名黑名单；类别测试需 JavDB 登录 |
+| PUT | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 更新番号、类别或文件名黑名单 |
+| DELETE | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | - | 删除番号、类别或文件名黑名单 |
 | POST | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | - | JavdbActorSubscriptionForm | 创建演员订阅 |
 | POST | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | - | JavdbSeriesSubscriptionForm | 创建系列订阅 |
 | POST | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | - | JavdbCollectionSubscriptionForm | 创建片商、清单、番号或导演订阅 |
@@ -1019,19 +1042,21 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `type` | `number \| category` | 否 | `number` |
+| `type` | `number \| category \| filename` | 否 | `number` |
 | `numbers` | string，最长 32000 字符 | 是 | |
 | `reason` | string | 否 | `""` |
 
-`type=number` 时，`numbers` 可以包含一个或多个待加入黑名单的番号；`type=category` 时，该字段承载类别匹配规则，具体分隔方式按页面输入提示处理。
+`type=number` 时，`numbers` 可以包含一个或多个待加入黑名单的番号；`type=category` 时，该字段承载类别匹配规则；`type=filename` 时，每行一条资源名称规则，保留内部空格、逗号等字符，每条最多 2000 字符。文件名不含 `*` 时按忽略大小写的完整名称精确匹配，`*` 匹配任意长度内容，`?` 按字面匹配，规则不能只填写 `*`。命中只排除对应订阅候选，不暂停整部影片；具体范围见 [订阅规则](订阅规则#文件名规则)。
 
 #### JavdbSubscriptionBlacklistTestForm
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `type` | `number \| category` | 否 | `number` |
+| `type` | `number \| category \| filename` | 否 | `number` |
 | `numbers` | string，最长 32000 字符 | 是 | |
 | `category_keywords` | string，最长 32000 字符 | 否 | `""` |
+
+`type=filename` 时，`numbers` 每行填写一个待测试资源名称，一次最多 100 项，使用已保存的文件名规则，返回 `matched` 和 `matched_patterns`；不保存测试内容，也不请求 JavDB 详情。`category_keywords` 只用于类别规则测试。
 
 #### JavdbSubscriptionShareOptions
 
@@ -1041,7 +1066,7 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 | `include_actor` | boolean | 否 | `true` |
 | `include_series_sub_types` | string[]，最多 7 项 | 否 | `["0","1","2","3"]` |
 | `include_collection_kinds` | `maker \| list \| code \| director` 数组，最多 4 项 | 否 | `["maker","list","code","director"]` |
-| `include_blacklist_types` | `number \| category` 数组，最多 2 项 | 否 | `["number","category"]` |
+| `include_blacklist_types` | `number \| category \| filename` 数组，最多 3 项 | 否 | `["number","category","filename"]` |
 | `include_ranking` | boolean | 否 | `true` |
 | `include_top250` | boolean | 否 | `true` |
 | `include_want_watch` | boolean | 否 | `true` |
