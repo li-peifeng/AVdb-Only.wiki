@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前代码盘点于 **2026-10-05**。本次共盘点 **296 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期批量下载改为后台任务并新增进度查询接口；订阅黑名单和分享范围新增 `filename` 类型。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-10-09**。本次共盘点 **300 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增写真头像写入、三个聚合订阅完成接口，以及演员动态目录、订阅 Cron 和 X1080X 抓取方式参数；订阅批量 ID 不再限制为最多 100 项。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -206,7 +206,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/articles/{tid}/emby-stream/file/{display_name}` | `公开` | path:tid<br>path:display_name<br>query:emby_item_id | - |
 | GET | `/api/v1/articles/{tid}/emby-stream/link` | `API Key/JWT` | path:tid<br>query:emby_item_id<br>query:title | - |
 
-### 演员（28 条）
+### 演员（29 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -231,6 +231,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/actors/{actor_id}/image` | `公开` | path:actor_id<br>query:tag<br>query:image_type=Primary<br>query:image_index | - |
 | POST | `/api/v1/actors/{actor_id}/image` | `API Key/JWT` | path:actor_id | multipart/file 或原始 image/* |
 | POST | `/api/v1/actors/{actor_id}/image/gfriends` | `API Key/JWT` | path:actor_id | GfriendsImagePayload<br><small>url</small> |
+| POST | `/api/v1/actors/{actor_id}/image/jalbum` | `API Key/JWT` | path:actor_id | JalbumImagePayload<br><small>url</small> |
 | POST | `/api/v1/actors/{actor_id}/image/tmdb` | `API Key/JWT` | path:actor_id | TmdbImagePayload<br><small>file_path</small> |
 | PATCH | `/api/v1/actors/{actor_id}/name` | `API Key/JWT` | path:actor_id | ActorRenamePayload<br><small>old_name, new_name</small> |
 | PATCH | `/api/v1/actors/{actor_id}/overview` | `API Key/JWT` | path:actor_id | ActorOverviewPayload<br><small>overview</small> |
@@ -305,7 +306,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 `GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
-### JavDB 在线资源与订阅（99 条）
+### JavDB 在线资源与订阅（102 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -320,7 +321,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 系列订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | query:kind<br>query:page<br>query:page_size | - | 片商、清单、番号或导演聚合订阅；不带分页参数时保持数组兼容 |
 | GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 已完成订阅；关键词匹配番号、标题和已匹配资源名 |
-| POST | `/api/v1/javdb/subscriptions/completed/batch-delete` | `API Key/JWT` | - | JavdbCompletedSubscriptionBatchDeleteForm<br><small>ids（1–100 项）</small> | 删除所选完成归档；若父订阅仍在，后续检查可能重新发现影片 |
+| POST | `/api/v1/javdb/subscriptions/completed/batch-delete` | `API Key/JWT` | - | JavdbCompletedSubscriptionBatchDeleteForm<br><small>ids（至少 1 项，无 100 项上限）</small> | 删除所选完成归档；若父订阅仍在，后续检查可能重新发现影片 |
 | GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page<br>query:page_size | - | 番号、类别与文件名黑名单 |
 | POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 添加番号、类别或文件名黑名单 |
 | POST | `/api/v1/javdb/subscriptions/blacklist/test` | `API Key/JWT` | - | JavdbSubscriptionBlacklistTestForm<br><small>type, numbers, category_keywords</small> | 测试番号/类别/文件名黑名单；类别测试需 JavDB 登录 |
@@ -335,6 +336,9 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | DELETE | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除演员订阅 |
 | DELETE | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除系列订阅 |
 | DELETE | `/api/v1/javdb/collection-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除聚合订阅 |
+| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除演员父订阅并停止发现 |
+| POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除系列父订阅并停止发现 |
+| POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除片商/导演/清单/番号父订阅并停止发现 |
 | POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查演员订阅；需 JavDB 登录 |
 | POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查系列订阅；需 JavDB 登录 |
 | POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查片商、清单、番号或导演订阅；需 JavDB 登录 |
@@ -753,6 +757,14 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- |
 | `url` | string | 是 | |
 
+### JalbumImagePayload（`JalbumImagePayload`）
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `url` | string | 是 | |
+
+使用 Jalbum 索引支持的受信任 Raw 原图或可归一化的 CDN 地址，服务端校验地址和图片后写入指定 Emby Person 的 `Primary`。需要有效的 Emby 配置；无效地址、下载或上传失败时保留原头像。成功响应的 `data.updated` 表示已完成写入，具体入口见 [演员管理](演员管理#从演员写真更换头像)。
+
 ### JsonPayload（`JsonPayload`）
 
 | 字段 | 类型 | 必填 | 默认值 |
@@ -820,8 +832,9 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 | `size_mb` | number \| null | 否 | `null` |
 | `preview_images` | string[] \| string \| null | 否 | `null` |
 | `detail_url` | string \| null | 否 | `null` |
+| `actors` | (string \| object)[] \| null | 否 | `null` |
 
-`magnet` 字段也接受 ED2K 链接；新增的可选字段用于丰富手动下载记录，不改变下载器目标与保存目录的选择。
+`magnet` 字段也接受 ED2K 链接；影片/资源详情用于丰富手动下载记录。`actors` 可用于解析保存路径中的 `{actor}` / `{actors}`；对象姓名按 `name_zht`、`name`、`other_name` 顺序选取，开启仅显示女演员时只采用 `gender=0` 的对象。目录含演员字段但没有可用演员且提供 `movie_id` 时，会尝试使用已保存的 JavDB 会话补充影片演员；没有演员则跳过独立的演员目录层级，不改用其他下载器或根目录。详见 [动态保存目录](设置-下载工具#动态保存目录)。
 
 ### RuleForm（`RuleForm`）
 
@@ -849,6 +862,19 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 
 `task_args` 是 JSON 对象的字符串。色花堂与 X1080X 的增量、按页采集函数（`sync_sht_by_tid`、`sync_sht_by_max_page`、`sync_x1080_by_tid`、`sync_x1080_by_max_page`）支持 `send_notification` 布尔字段，例如 `"{\"send_notification\":false}"`；省略时默认为 `true`，设置 `false` 后关闭该任务的采集结果汇总通知，任务记录仍正常生成。
 
+X1080X 增量/按页任务支持 `page_mode: "archiver" | "normal"`，省略为 `archiver`；失败重试 `retry_failed_tid_list` 在网站为 X1080X 时也支持该字段。`normal` 使用六小时访问窗口，保存任务时要求 Cron 的最大重复间隔（包括跨日）不超过五小时，普通最小间隔限制仍适用；后台使用 UTC。导出的普通网页失败重试 JSON 保留该方式和原版块分组，过期资源只计跳过。参数及边界见 [任务计划](任务计划#x1080x-抓取方式)。
+
+### 订阅调度配置（`SubscriptionConfig`）
+
+通过 `POST /api/v1/config/` 使用 `key: "SubscriptionConfig"` 保存到 JSON 配置，需 JWT；在现有配置中维护以下字段，不要用仅含两个字段的对象覆盖其余订阅设置：
+
+| 字段 | 类型 | 默认值与作用 |
+| --- | --- | --- |
+| `schedule_mode` | `daily \| cron` | `daily`；普通每日时间/间隔或 Cron 高级模式 |
+| `cron_expressions` | string[] | `[]`；Cron 模式至少一条有效五段表达式，去重后按服务器调度时区执行 |
+
+Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜与 TOP 250 共用表达式，想看同步仍使用 `sync_times`；定期检查总开关仍有效。星期数字为 APScheduler 的 `0=周一` 到 `6=周日`，推荐 `mon`–`sun`。保存后重载后台计划，普通模式与 Cron 切换保留各自设置，见 [检查计划](设置-规则#检查计划)。
+
 ### TaskLogFilter（`TaskLogFilter`）
 
 | 字段 | 类型 | 必填 | 默认值 |
@@ -874,7 +900,7 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅99-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅102-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
@@ -1089,7 +1115,7 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 | --- | --- | --- | --- |
 | `kind` | `movie \| actor` | 否 | `movie` |
 | `action` | `delete \| complete \| enable \| pause` | 是 | |
-| `ids` | integer[]，1–100 项 | 是 | |
+| `ids` | integer[]，至少 1 项，无 100 项上限 | 是 | |
 
 `kind=movie` 支持删除、标记完成、启用和暂停；`kind=actor` 支持删除、启用和暂停。删除演员订阅会级联删除其明确拥有的影片子订阅，删除影片订阅会按订阅规则加入例外黑名单。
 
@@ -1097,9 +1123,15 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `ids` | integer[]，1–100 项 | 是 | |
+| `ids` | integer[]，至少 1 项，无 100 项上限 | 是 | |
 
 删除的是已完成归档，而不是活动订阅；响应中的 `requested`、`deleted` 和 `missing_ids` 分别表示请求数量、实际删除数量及已不存在的 ID。后续父订阅检查可能重新创建影片订阅。
+
+上述两种批量 ID 都会去重；服务端分块加载，支持超过 100 项，列表分页的 `page_size` 上限仍保持 100。
+
+#### 聚合订阅手动完成
+
+三个 `POST .../{subscription_id}/complete` 接口无请求体，响应 `data.completed_movies` 表示归档的明确归属影片数，可能为 `0`；同时移除父订阅并停止发现新影片。暂停的归属影片也会归档，手动创建或其他父订阅拥有的影片不处理。父订阅不存在或正在检查时返回业务错误；不会提交新下载、删除媒体文件或自动应用编辑窗口中的未保存修改。见 [订阅规则](订阅规则#八父订阅暂停与删除)。
 
 #### JavdbDirectorCollectionPayload
 
