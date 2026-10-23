@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-10-09**。本次共盘点 **300 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增写真头像写入、三个聚合订阅完成接口，以及演员动态目录、订阅 Cron 和 X1080X 抓取方式参数；订阅批量 ID 不再限制为最多 100 项。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-10-23**。本次共盘点 **329 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增 26 条 TG 监控接口、新种自动订阅读写及 LTX 排除接口，并补充下载状态、排序和动态目录参数。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -131,7 +131,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（22 条）
+### 资源与下载（23 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -157,6 +157,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid<br>query:source_url<br>query:role=preview<br>query:position=0 | - |
 | GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid | - |
 | GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid | - |
+| DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid | - |
 
 R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/ps`；附加剧照由 `javdb-gallery` 从 JavDB `preview_images` 读取并通过 AVDB 代理返回。JavDB 图片接口会校验候选属于当前番号，并检查实际图片内容与大小。`{tid}/images` 继续返回资源库首阶段的快速图片列表，`{tid}/javdb-images` 用于独立的 JavDB 剧照第二阶段，便于页面先显示已有图片、再补齐后台候选。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
 
@@ -306,7 +307,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 `GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
-### JavDB 在线资源与订阅（102 条）
+### JavDB 在线资源与订阅（104 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -348,6 +349,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | PUT | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | JavdbSubscriptionResourcePriorityForm | 保存订阅资源来源优先级及独立开关 |
 | GET | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | - | 读取排行榜自动订阅配置 |
 | PUT | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | JavdbRankingSubscriptionForm | 保存排行榜自动订阅配置 |
+| GET | `/api/v1/javdb/subscriptions/new-magnets` | `API Key/JWT` | - | - | 读取新种自动订阅配置 |
+| PUT | `/api/v1/javdb/subscriptions/new-magnets` | `API Key/JWT` | - | JavdbNewMagnetsSubscriptionForm | 保存新种自动订阅并重载计划 |
 | GET | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | - | 读取 TOP 250 自动订阅配置 |
 | PUT | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | JavdbTop250SubscriptionForm | 保存 TOP 250 自动订阅配置 |
 | POST | `/api/v1/javdb/subscriptions` | `API Key/JWT` | - | JavdbSubscriptionForm | 创建影片订阅 |
@@ -384,7 +387,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/directors/{director_id}/collection` | `API Key/JWT` | path:director_id | JavdbDirectorCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏导演；需 JavDB 登录 |
 | GET | `/api/v1/javdb/movies/latest` | `API Key/JWT` | query:type=all<br>query:filter_by=all<br>query:sort_by=update<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 最新影片列表 |
 | GET | `/api/v1/javdb/rankings` | `API Key/JWT` | query:type=0<br>query:period=daily | - | 日/周/月排行榜 |
-| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id<br>query:tag_ids<br>query:main_filter=all<br>query:movie_filter_by=all<br>query:actor_id<br>query:list_id<br>query:code_id<br>query:series_id<br>query:series_type<br>query:maker_id<br>query:director_id<br>query:publisher_id<br>query:mcps<br>query:year<br>query:duration<br>query:month<br>query:type=all<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 按分类/标签、演员、清单、导演等条件筛选影片；资源筛选可选 `all`、`magnets`、`can_play`、`subtitle` |
+| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id<br>query:tag_ids<br>query:main_filter=all<br>query:movie_filter_by=all<br>query:actor_id<br>query:list_id<br>query:code_id<br>query:series_id<br>query:series_type<br>query:maker_id<br>query:director_id<br>query:publisher_id<br>query:mcps<br>query:year<br>query:duration<br>query:month<br>query:type=all<br>query:sort_by=release<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 按分类/标签、演员、清单、导演等条件筛选影片；资源筛选可选 `all`、`magnets`、`can_play`、`subtitle`，排序可用 `release`、`score`、`hit`、`want_watch_count`、`watched_count` |
 | GET | `/api/v1/javdb/rankings/playback` | `API Key/JWT` | query:filter_by=all<br>query:period=daily | - | 热播影片 |
 | GET | `/api/v1/javdb/movies/recommend` | `API Key/JWT` | query:type<br>query:period | - | 推荐影片 |
 | GET | `/api/v1/javdb/reviews/hotly` | `API Key/JWT` | query:period=daily | - | 热门评论/评测 |
@@ -416,6 +419,39 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | GET | `/api/v1/javdb/movies/{movie_id}/reviews` | `API Key/JWT` | path:movie_id<br>query:page=1<br>query:limit=15 | - | 读取影片评论与相关清单 |
 
 订阅列表接口的 `page`、`page_size` 均为可选，`page` 从 1 开始、`page_size` 范围为 1–100；不传分页参数时保留旧版数组响应，传入后返回 `items/page/page_size/total/total_pages/has_next` 等分页信息。影片订阅列表可用 `sort_by`、`sort_order` 选择排序。评论区资源提取通常先调用 `sync`，再读取对应的 GET 接口。
+
+### TG 监控（26 条）
+
+本组全部要求 **JWT**，不能仅使用访问令牌；监控个人账号的登录会话与 Telegram Bot Token 独立。`page` 从 1 开始，`page_size` 默认 20、范围 1–100。界面操作和安全边界见 [TG 监控](TG监控)。
+
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/telegram-monitor` | `JWT` | - | - | 登录、启用、连接、限流状态及会话、下载器选项；不返回 API Hash 或授权会话 |
+| PUT | `/api/v1/telegram-monitor/account` | `JWT` | - | AccountSettings | 保存应用凭据、手机号及结果通知开关 |
+| PATCH | `/api/v1/telegram-monitor/enabled` | `JWT` | - | MonitorSwitch | 监控总开关，开启前必须已登录 |
+| POST | `/api/v1/telegram-monitor/login/code` | `JWT` | - | - | 请求验证码，返回 request_id |
+| POST | `/api/v1/telegram-monitor/login/verify` | `JWT` | - | LoginCode | 提交验证码或两步验证密码 |
+| POST | `/api/v1/telegram-monitor/logout` | `JWT` | - | - | 撤销授权并移除会话规则 |
+| GET | `/api/v1/telegram-monitor/dialogs` | `JWT` | - | - | 读取当前账号可访问会话 |
+| PUT | `/api/v1/telegram-monitor/channels` | `JWT` | - | ChannelRule | 创建或更新会话规则 |
+| DELETE | `/api/v1/telegram-monitor/channels/{channel_id}` | `JWT` | path:channel_id | - | 移除规则并跳过关联待处理工作 |
+| GET | `/api/v1/telegram-monitor/records` | `JWT` | query:page=1<br>query:page_size=20 | - | 下载处理记录 |
+| DELETE | `/api/v1/telegram-monitor/records` | `JWT` | - | - | 清空全部可见处理历史，不取消后台任务 |
+| POST | `/api/v1/telegram-monitor/records/{resource_id}/retry` | `JWT` | path:resource_id | - | 仅重试明确失败的下载提交 |
+| GET | `/api/v1/telegram-monitor/resolutions` | `JWT` | query:page=1<br>query:page_size=20<br>query:status=all | - | 取链记录与各状态数量 |
+| POST | `/api/v1/telegram-monitor/resolutions/retry` | `JWT` | - | ResolutionBatchRetry | 按异常、失败、待核实或超时筛选跨页重新取链 |
+| DELETE | `/api/v1/telegram-monitor/resolutions` | `JWT` | - | - | 清空全部可见取链历史 |
+| POST | `/api/v1/telegram-monitor/resolutions/{job_id}/retry` | `JWT` | path:job_id | ResolutionRetry，可省略 | 单条重新取链，保留已取得链接 |
+| POST | `/api/v1/telegram-monitor/resolutions/{job_id}/dismiss` | `JWT` | path:job_id | - | 人工结束待核实请求，允许后续请求继续 |
+| GET | `/api/v1/telegram-monitor/forwards` | `JWT` | query:page=1<br>query:page_size=20 | - | 发布记录 |
+| DELETE | `/api/v1/telegram-monitor/forwards` | `JWT` | - | - | 清空全部可见发布历史，不删除目标消息 |
+| POST | `/api/v1/telegram-monitor/forwards/{job_id}/retry` | `JWT` | path:job_id | - | 重试一条发布 |
+| POST | `/api/v1/telegram-monitor/forwards/republish` | `JWT` | - | RepublishForwards | 按当前规则将已发布记录重新发送为新消息，保留旧消息 |
+| POST | `/api/v1/telegram-monitor/channels/{channel_id}/export` | `JWT` | path:channel_id | LtxExportConfirmation | 将该会话已提取链接排队写入本地 LTX |
+| GET | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id<br>query:page=1<br>query:page_size=20 | - | 未精确匹配的单条导出资源 |
+| POST | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id | LtxResourceReview | 修正番号并导出，或删除并排除 |
+| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/auto-export` | `JWT` | path:channel_id | LtxAutoExport | 开关后续资源自动导出 |
+| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/ltx-source` | `JWT` | path:channel_id | LtxAutoExport | 确认/关闭 Jasna LTX 来源；关闭时同时关闭自动导出 |
 
 ### R18 数据库与 OTA（9 条）
 
@@ -627,7 +663,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- |
 | `numbers` | string[] | 否 | `[]` |
 
-最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态，以及 `local_subtitle_matches` 字段（番号到本地字幕匹配结果的映射）。
+最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态，以及 `local_subtitle_matches` 字段（番号到本地字幕匹配结果的映射）。新增 `downloaded_numbers`，按已接受下载的历史记录关联番号，供“已下载 / 已入库 / 已下载入库”标识使用，不代表文件已落地。
 
 ### LocalSubtitleScanRequest（`LocalSubtitleScanRequest`）
 
@@ -833,8 +869,11 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 | `preview_images` | string[] \| string \| null | 否 | `null` |
 | `detail_url` | string \| null | 否 | `null` |
 | `actors` | (string \| object)[] \| null | 否 | `null` |
+| `publish_date` | string \| null | 否 | `null` |
 
 `magnet` 字段也接受 ED2K 链接；影片/资源详情用于丰富手动下载记录。`actors` 可用于解析保存路径中的 `{actor}` / `{actors}`；对象姓名按 `name_zht`、`name`、`other_name` 顺序选取，开启仅显示女演员时只采用 `gender=0` 的对象。目录含演员字段但没有可用演员且提供 `movie_id` 时，会尝试使用已保存的 JavDB 会话补充影片演员；没有演员则跳过独立的演员目录层级，不改用其他下载器或根目录。详见 [动态保存目录](设置-下载工具#动态保存目录)。
+
+`publish_date` 用于日期目录，可传可解析日期；存在有效 `tid` 时优先使用资源已保存的日期和站点/版块/分类。在线影片缺少日期而目录需要时可查询 JavDB 发行日期，仍缺失才回退当前日期；LTX 空分类使用其版块名。排除资源不会作为有效目录元数据来源。
 
 ### RuleForm（`RuleForm`）
 
@@ -873,7 +912,7 @@ X1080X 增量/按页任务支持 `page_mode: "archiver" | "normal"`，省略为 
 | `schedule_mode` | `daily \| cron` | `daily`；普通每日时间/间隔或 Cron 高级模式 |
 | `cron_expressions` | string[] | `[]`；Cron 模式至少一条有效五段表达式，去重后按服务器调度时区执行 |
 
-Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜与 TOP 250 共用表达式，想看同步仍使用 `sync_times`；定期检查总开关仍有效。星期数字为 APScheduler 的 `0=周一` 到 `6=周日`，推荐 `mon`–`sun`。保存后重载后台计划，普通模式与 Cron 切换保留各自设置，见 [检查计划](设置-规则#检查计划)。
+Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 250 与新种共用表达式，想看同步仍使用 `sync_times`；定期检查总开关仍有效。星期数字为 APScheduler 的 `0=周一` 到 `6=周日`，推荐 `mon`–`sun`。保存后重载后台计划，普通模式与 Cron 切换保留各自设置，见 [检查计划](设置-规则#检查计划)。
 
 ### TaskLogFilter（`TaskLogFilter`）
 
@@ -900,7 +939,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜与 TOP 
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅102-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅104-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
@@ -1095,6 +1134,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜与 TOP 
 | `include_blacklist_types` | `number \| category \| filename` 数组，最多 3 项 | 否 | `["number","category","filename"]` |
 | `include_ranking` | boolean | 否 | `true` |
 | `include_top250` | boolean | 否 | `true` |
+| `include_new_magnets` | boolean | 否 | `true` |
 | `include_want_watch` | boolean | 否 | `true` |
 
 系列子类型 `0/1/2/3` 分别对应系列、片商、发行商、导演；与聚合订阅 `include_collection_kinds` 分开选择。数组传 `[]` 可排除对应范围，自动订阅字段设 `false` 可排除对应配置。导出包含已暂停订阅及规则，不包含成功归档、登录凭据或下载器连接配置。
@@ -1136,6 +1176,52 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜与 TOP 
 #### JavdbDirectorCollectionPayload
 
 结构与其他 JavDB 收藏请求体相同：`action` 必填，取值为 `collect` 或 `uncollect`。
+
+#### JavdbNewMagnetsSubscriptionForm
+
+| 字段 | 类型 | 必填 | 默认值 |
+| --- | --- | --- | --- |
+| `enabled` | boolean | 否 | `false` |
+| `content_types` | (`0` \| `1` \| `2` \| `3`)[]，1–4 项 | 否 | `["0","1","2","3"]`，分别为有码、无码、欧美、FC2 |
+
+保存后重载新种定时计划；发现和检查仍需有效 JavDB 会话。只接收上游带新种标记的影片，使用默认资源规则，跳过已有订阅与归档；普通模式使用每日时间或 `03:00`，Cron 模式共用表达式。分享选项 `include_new_magnets` 默认为 `true`，用于导出新种自动订阅配置。
+
+### TG 监控请求体
+
+本组为 `application/json`，省略可选字段时按模型默认值处理；更新会话规则应提交希望保留的完整规则，不是仅改一个字段的补丁。
+
+| 模型 | 字段与约束 |
+| --- | --- |
+| `AccountSettings` | `api_id` 必填，1–2147483647；`api_hash` 默认空、最多 128 字符，首次保存需要有效 32 位十六进制 Hash；`phone` 必填，5–64 字符，`+` 国际区号；`notify=false` |
+| `MonitorSwitch` | `enabled` 必填 boolean |
+| `LoginCode` | `request_id` 必填，1–128 字符，来自验证码请求；`code` 默认空、最多 32 字符；`password` 默认空、最多 256 字符；两步验证时按响应继续提交同一 request_id |
+| `RepublishForwards` / `ResolutionRetry` | `request_id` 必填 UUID；单条取链重试允许省略整个请求体，批量重试和重新发布应保留同一逻辑请求 UUID，避免重复排队 |
+| `ResolutionBatchRetry` | 继承 `ResolutionRetry`，`status=issues`，可选 `issues`、`failed`、`uncertain`、`timeout` |
+| `LtxExportConfirmation` | `confirmed=false`；导出前必须显式确认来源 |
+| `LtxAutoExport` | 继承 `LtxExportConfirmation`，`enabled` 必填 boolean；用于来源确认和自动导出开关 |
+| `LtxResourceReview` | `message_id` 必填正整数；`fingerprint` 必填 1–128 字符；`action` 必填 `export` 或 `delete`；`number` 默认空、最多 128 字符，导出时必须为能在 JavDB 精确匹配的完整番号 |
+
+#### ChannelRule
+
+| 字段 | 类型 | 默认值与说明 |
+| --- | --- | --- |
+| `channel_id` | integer，必填且非 0 | 当前账号可访问的来源会话 |
+| `enabled` | boolean | `true` |
+| `magnet_downloader` / `ed2k_downloader` | string，各最多 120 字符 | `""`；使用状态接口返回的下载器 ID，空为不提交该协议下载 |
+| `magnet_path` / `ed2k_path` | string，各最多 2048 字符 | `""`；未指定时沿用下载器已配置首个目录或默认目录 |
+| `include_keywords` / `exclude_keywords` | string，各最多 4000 字符 | `""`；逗号/换行分词，包含任一、排除优先 |
+| `resolve_telegraph` | boolean | `true` |
+| `resolve_bots` | boolean | `false` |
+| `bot_usernames` | string，最多 2000 字符 | `jasnaaabot`；去除 `@`、去重并转小写，必须为有效 bot 用户名；启用取链时不能为空 |
+| `forward_to` | integer 或 null | `null`；非 0，不能是自身或形成转发循环，频道需要发送权限 |
+| `start_date` | date 或 null | `null`；按指定时区的当天零点建立起点，空时新增或重新启用单个规则从最新消息开始 |
+| `start_timezone` | string，最多 64 字符 | `UTC`，需有效 IANA 时区 |
+
+取链 GET 筛选 `status` 为 `all`、`issues`、`failed`、`uncertain`、`timeout`、`active`、`resolved`、`skipped`。三个记录 DELETE 接口只隐藏全部可见历史，返回 `data.cleared`，保留后台任务和去重信息，不删除目标消息、下载任务或已导出资源。`uncertain` 下载不能调用明确失败重试接口，应先核实下载器。
+
+### LTX 资源包与排除
+
+`GET /api/v1/database/articles/export` 的 `scope`、资源库在线更新与清理的站点参数新增 `ltx`；最近 30 天更新范围包括 `recent30d_ltx`。LTX 排除接口只接受 `website=ltx` 的资源，成功返回 `data.tid` 与 `data.rejected=true`；它不删除媒体文件。全量/最近 30 天包携带排除标记，导入旧包不能解除本地已保存的排除状态。
 
 ### 文件上传
 
