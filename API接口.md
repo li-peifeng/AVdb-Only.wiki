@@ -1243,7 +1243,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `include_keywords` / `exclude_keywords` | string，各最多 4000 字符 | `""`；逗号/换行分词，包含任一、排除优先 |
 | `resolve_telegraph` | boolean | `true` |
 | `resolve_bots` | boolean | `false` |
-| `bot_usernames` | string，最多 2000 字符 | `jasnaaabot`；去除 `@`、去重并转小写，必须为有效 bot 用户名；启用取链时不能为空 |
+| `bot_usernames` | string，最多 2000 字符 | `""`；不自动填入机器人用户名。去除 `@`、去重并转小写，必须为有效 bot 用户名；`resolve_bots=true` 时必须显式填写非空用户名 |
 | `forward_to` | integer 或 null | `null`；非 0，不能是自身或形成转发循环，频道需要发送权限 |
 | `start_date` | date 或 null | `null`；按指定时区的当天零点建立起点，空时新增或重新启用单个规则从最新消息开始 |
 | `start_timezone` | string，最多 64 字符 | `UTC`，需有效 IANA 时区 |
