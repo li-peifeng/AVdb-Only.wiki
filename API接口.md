@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-10-23**。本次共盘点 **329 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增 26 条 TG 监控接口、新种自动订阅读写及 LTX 排除接口，并补充下载状态、排序和动态目录参数。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-10-24**。本次共盘点 **330 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增 TG 强制退出接口，订阅公共字段 `prefer_ltx`、自动发现配置 `download_targets`，并更新本地磁力/ED2K 统计和后台简介补充行为。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -420,7 +420,11 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 订阅列表接口的 `page`、`page_size` 均为可选，`page` 从 1 开始、`page_size` 范围为 1–100；不传分页参数时保留旧版数组响应，传入后返回 `items/page/page_size/total/total_pages/has_next` 等分页信息。影片订阅列表可用 `sort_by`、`sort_order` 选择排序。评论区资源提取通常先调用 `sync`，再读取对应的 GET 接口。
 
-### TG 监控（26 条）
+`GET /api/v1/javdb/movies/{movie_id}` 缺少简介时可返回顶层 `summary_fallback_pending=true`，表示已安排后台 Javtxt 查询；后续读取可获得补充简介，不再等待外站完成才返回基本详情。没有匹配、查询失败或未安排补充时不伪造简介。
+
+`GET /api/v1/javdb/movies/{movie_id}/magnets` 仍保留磁力专用契约，不因本地 LTX 包含 ED2K 就将其塞入磁力响应。在线界面的磁力/ED2K 合并还读取 `GET /api/v1/articles/torrents?keyword=番号`，按完整番号及协议/hash 去重；自动订阅则直接读取包含两种协议的本地候选。
+
+### TG 监控（27 条）
 
 本组全部要求 **JWT**，不能仅使用访问令牌；监控个人账号的登录会话与 Telegram Bot Token 独立。`page` 从 1 开始，`page_size` 默认 20、范围 1–100。界面操作和安全边界见 [TG 监控](TG监控)。
 
@@ -432,6 +436,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/telegram-monitor/login/code` | `JWT` | - | - | 请求验证码，返回 request_id |
 | POST | `/api/v1/telegram-monitor/login/verify` | `JWT` | - | LoginCode | 提交验证码或两步验证密码 |
 | POST | `/api/v1/telegram-monitor/logout` | `JWT` | - | - | 撤销授权并移除会话规则 |
+| POST | `/api/v1/telegram-monitor/logout/force` | `JWT` | - | - | 强制断开并清除本地账号、规则、记录、去重及 TG 下载日志；不撤销远端授权 |
 | GET | `/api/v1/telegram-monitor/dialogs` | `JWT` | - | - | 读取当前账号可访问会话 |
 | PUT | `/api/v1/telegram-monitor/channels` | `JWT` | - | ChannelRule | 创建或更新会话规则 |
 | DELETE | `/api/v1/telegram-monitor/channels/{channel_id}` | `JWT` | path:channel_id | - | 移除规则并跳过关联待处理工作 |
@@ -452,6 +457,10 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id | LtxResourceReview | 修正番号并导出，或删除并排除 |
 | PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/auto-export` | `JWT` | path:channel_id | LtxAutoExport | 开关后续资源自动导出 |
 | PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/ltx-source` | `JWT` | path:channel_id | LtxAutoExport | 确认/关闭 Jasna LTX 来源；关闭时同时关闭自动导出 |
+
+强制退出无请求体，可在限流或常规注销无法完成时使用；会取消旧账号工作并清除 API ID、API Hash、手机号、会话和所有本地监控状态，保留已导出 LTX、下载器任务和目标消息。它不同于仅隐藏历史的三个记录 DELETE 接口；Telegram 服务端会话需另到设备管理撤销。账号重置期间的旧请求返回“原 TG 账号操作已取消，请重新登录”，调用方不应重放旧账号的写请求。
+
+状态响应的会话对象新增 `source_pending`、`source_completed`、`source_failed`、`source_error`，用于单独报告原消息补全；跳过或失败不等同于 LTX 导出或目标发布失败。`GET .../export-issues` 返回的 `record_notices`、`record_notice_total` 说明无可逐条操作链接的历史警告，区别于 `items/total` 的真正待修正资源；不要仅依靠提示文字构造导出写入。
 
 ### R18 数据库与 OTA（9 条）
 
@@ -663,7 +672,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- |
 | `numbers` | string[] | 否 | `[]` |
 
-最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态，以及 `local_subtitle_matches` 字段（番号到本地字幕匹配结果的映射）。新增 `downloaded_numbers`，按已接受下载的历史记录关联番号，供“已下载 / 已入库 / 已下载入库”标识使用，不代表文件已落地。
+最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态，以及 `local_subtitle_matches` 字段（番号到本地字幕匹配结果的映射）。`downloaded_numbers` 按已接受下载的历史记录关联番号，供“已下载 / 已入库 / 已下载入库”标识使用，不代表文件已落地。兼容字段 `magnet_counts` 现在统计完整番号下去重后的磁力与 ED2K 总数，不再仅计磁力；同协议/hash 的重命名或重复资源只计一次。
 
 ### LocalSubtitleScanRequest（`LocalSubtitleScanRequest`）
 
@@ -994,6 +1003,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `require_cnsub` | boolean | 否 | `true` |
 | `uncensored_mode` | `force \| allow \| forbid \| null` | 否 | `null`（服务端按“禁止破解”处理） |
 | `require_uncensored` | boolean | 否 | `false`（兼容旧客户端） |
+| `prefer_ltx` | boolean | 否 | `false`，合格候选中的 LTX 破解优先 |
 | `link_type` | `all \| magnet \| ed2k` | 否 | `all` |
 | `min_size_mb` | number，≥0 | 否 | `0` |
 | `max_size_mb` | number，≥0 | 否 | `0` |
@@ -1004,6 +1014,8 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `expire_days` | integer，≥0 | 否 | `0` |
 
 `0` 表示对应条件不限制。`uncensored_mode` 分别表示强制破解、允许破解和禁止破解；旧客户端只发送 `require_uncensored` 时仍会兼容转换。`JavdbSubscriptionForm`、`JavdbSubscriptionDefaultRuleForm`、`JavdbActorSubscriptionForm`、`JavdbSeriesSubscriptionForm` 和 `JavdbCollectionSubscriptionForm` 都继承这组公共字段。
+
+`prefer_ltx` 独立于四种下载模式及破解匹配字段，先遵守当前模式筛选，再把本地 LTX破解版块或明确 LTX/JASNA 名称标记的候选提到普通资源前，可跨越来源顺序；不绕过关闭来源、黑名单、链接类型或下载历史。LTX 被识别为破解证据，严格/洗版的 `uncensored_mode=forbid` 仍会排除。字段随默认规则、父子同步、完成快照和分享保留，未配置默认为关闭。完整行为见[订阅规则](订阅规则#ltx-破解优先)。
 
 #### JavdbSubscriptionForm
 
@@ -1037,11 +1049,13 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `sources` | `resource_library \| online \| comment` 数组，恰好 3 项且不可重复 | 是 | 默认 `resource_library, online, comment` |
 | `enabled_sources` | object \| null；键为上述来源，值必须为 JSON boolean | 否 | `null`，保存时保留已有开关 |
 
-数组顺序即优先顺序，必须且只能包含三种来源各一次。`resource_library` 表示 AVdb 本地资源库磁力，`online` 表示 JavDB 影片页磁力，`comment` 表示 JavDB 评论区磁力或 ED2K 资源。
+数组顺序即默认优先顺序，必须且只能包含三种来源各一次。`resource_library` 表示 AVdb 本地资源库磁力或 ED2K，`online` 表示 JavDB 影片页磁力，`comment` 表示 JavDB 评论区磁力或 ED2K 资源。`prefer_ltx=true` 的合格 LTX 候选可优先于普通资源，但不恢复已关闭来源。
 
 读取时返回 `sources` 和包含三种来源的 `enabled_sources`，首次配置默认全部 `true`。更新可只提供某个来源的开关，例如 `{"sources":["resource_library","online","comment"],"enabled_sources":{"comment":false}}`；其他来源保留已有值。只保存 `sources` 不会重置开关，关闭的来源不再参与订阅资源读取和匹配。
 
 #### JavdbRankingSubscriptionForm
+
+继承下方自动发现配置的 `download_targets`；TOP 250 和新种配置同样支持。
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
@@ -1049,6 +1063,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `periods` | `daily[] \| weekly[] \| monthly[]`，最多 3 项 | 否 | `["daily"]` |
 | `content_types` | `string[]`，值为 `0`、`1`、`2` 或 `3`，最多 4 项 | 否 | `["0","1","2","3"]` |
 | `max_rank` | integer，1–50 | 否 | `50` |
+| `download_targets` | JavdbCategoryDownloadTarget[]，最多 4 项 | 否 | `[]` |
 
 #### JavdbTop250SubscriptionForm
 
@@ -1058,6 +1073,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `filter` | string | 否 | `all` |
 | `ignore_watched` | boolean | 否 | `false` |
 | `max_rank` | integer，1–250 | 否 | `250` |
+| `download_targets` | JavdbCategoryDownloadTarget[]，最多 4 项 | 否 | `[]` |
 
 #### JavdbActorSubscriptionForm
 
@@ -1183,8 +1199,23 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | --- | --- | --- | --- |
 | `enabled` | boolean | 否 | `false` |
 | `content_types` | (`0` \| `1` \| `2` \| `3`)[]，1–4 项 | 否 | `["0","1","2","3"]`，分别为有码、无码、欧美、FC2 |
+| `download_targets` | JavdbCategoryDownloadTarget[]，最多 4 项 | 否 | `[]` |
 
 保存后重载新种定时计划；发现和检查仍需有效 JavDB 会话。只接收上游带新种标记的影片，使用默认资源规则，跳过已有订阅与归档；普通模式使用每日时间或 `03:00`，Cron 模式共用表达式。分享选项 `include_new_magnets` 默认为 `true`，用于导出新种自动订阅配置。
+
+### 自动发现类订阅分类下载目标
+
+`JavdbRankingSubscriptionForm`、`JavdbTop250SubscriptionForm` 和 `JavdbNewMagnetsSubscriptionForm` 共同继承 `JavdbAutomaticSubscriptionForm.download_targets`。每项 `JavdbCategoryDownloadTarget` 如下：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `content_type` | `0 \| 1 \| 2 \| 3` | 是 | 有码、无码、欧美、FC2；同一配置不能重复 |
+| `downloader` | string，1–120 字符 | 是 | 接收实例已配置的下载工具 |
+| `save_path` | string，1–2048 字符 | 是 | 有效已配置目录或允许的子目录 |
+
+目标类型必须在当前发现配置所选的内容类型内；TOP 250 单一 `filter` 只允许对应类型。空数组或没有覆盖的类型继承默认目标；服务端未配置覆盖时可能省略响应中的 `download_targets`，与旧配置兼容。
+
+分类按影片 `video_type`，缺失时回退当前列表类型，仍未知则继承默认，不按番号或破解属性猜测。目标只写入此后新发现的影片，不更新已有影片订阅；保存时校验工具和路径，工具后续失效时跳过失败影片并继续其他发现。分享保留分类目标但不包含工具连接凭据，接收端不能校验目标时该自动配置计为无效。操作步骤见[分类下载目录](设置-规则#分类下载目录)。
 
 ### TG 监控请求体
 
