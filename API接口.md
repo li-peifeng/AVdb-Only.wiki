@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-11-06**。本次共盘点 **353 条可调用的 `/api/` method/path 接口**（图片接口另有 4 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。近期新增 X1080X 登录与自动恢复、下载记录重提、自定义演员映射、独立资源更新与发布倒计时，以及 TG 扫码登录、偏好和资源来源接口。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-11-13**。本次共盘点 **355 条可调用的 `/api/` method/path 接口**（图片接口另有 6 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。本次同步 R18 剧照与 TG 图片接口、资源封面候选接口、TG 退出保留选项、Emby 历史待核实与媒体库筛选，以及订阅离线匹配规则；移除旧 MDC-NG 映射写入接口。此目录按源码核对，部署版本的接口以其 `/openapi.json` 为准；`/{tid}/cover` 的当前源码行为尚未单独核实进入公开 OTA。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -32,7 +32,7 @@
 
 访问令牌不是 Emby API Key。AVDB 服务端使用自己的配置访问 Emby、TMDB、Gfriends 或 Jalbum；外部程序不要发送这些上游凭证。
 
-JavDB 接口还会使用服务端在 **设置 → 个人 → 在线账户** 中保存的 JavDB 会话。浏览公开内容的接口会在没有会话时继续工作；正片播放、个人收藏/清单、想看/看过、TOP 250 和订阅检查/同步等需要上游登录的操作会在会话缺失或过期时返回鉴权或上游错误。JavDB 用户名和密码不作为 Avdb API 的调用凭证传递。
+JavDB 接口还会使用服务端在 **设置 → 个人 → 在线账户** 中保存的 JavDB 会话。浏览公开内容的接口会在没有会话时继续工作；正片播放、个人收藏/清单、想看/看过、TOP 250、想看同步及系列/片商/导演/清单/番号集合的发现等需要上游登录的操作会在会话缺失或过期时返回鉴权或上游错误。已有影片订阅检查可无登录匹配启用的 AVDB 本地资源；演员订阅还可通过匿名公开作品列表发现番号。在线磁链、评论区及其他依赖登录的操作仍使用有效会话。JavDB 用户名和密码不作为 Avdb API 的调用凭证传递。
 
 ### 登录取得 JWT
 
@@ -93,7 +93,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 ## 接口目录
 
-下表是从当前 FastAPI 应用实际注册路由生成的完整目录。`Path/Query` 中的 `path:` 是路径参数，`query:` 是查询参数；等号后是当前默认值，未写默认值表示空字符串、空值或由服务逻辑处理。
+下表按当前 FastAPI 路由声明与注册关系核对，包含未加入 OpenAPI 的导航路由。`Path/Query` 中的 `path:` 是路径参数，`query:` 是查询参数；等号后是当前默认值，未写默认值表示空字符串、空值或由服务逻辑处理。
 
 ### 用户与登录（22 条）
 
@@ -131,7 +131,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（24 条）
+### 资源与下载（26 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -144,23 +144,25 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
 | POST | `/api/v1/articles/import/excel` | `JWT` | - | 资源文件上传表单<br><small>file</small> |
 | POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids</small> |
-| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, include_r18_high_res_cover, date_range, number</small> |
+| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, emby_history_pending, emby_library_id, include_r18_high_res_cover, date_range, number</small> |
 | POST | `/api/v1/articles/library-status` | `JWT` | - | ArticleLibraryStatusQuery<br><small>numbers（最多 100 个）</small> |
 | GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword | - |
 | GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
 | GET | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number<br>query:source_url<br>query:kind=thumb\|poster<br>query:position=0<br>query:high_resolution=false | - |
+| GET | `/api/v1/articles/r18-gallery/still` | `API Key/JWT` | query:number*<br>query:source_url* | - |
 | GET | `/api/v1/articles/javdb-gallery` | `API Key/JWT` | query:number*<br>query:existing_stills=0<br>query:force=false | - |
 | GET | `/api/v1/articles/javdb-rating` | `API Key/JWT` | query:number* | - |
 | GET | `/api/v1/articles/javdb-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:position=0 | - |
 | POST | `/api/v1/articles/r18-image-cache/clear` | `API Key/JWT` | - | - |
 | GET | `/api/v1/articles/r18-image-cache/stats` | `API Key/JWT` | - | - |
+| GET | `/api/v1/articles/{tid}/cover` | `API Key/JWT` | path:tid | - |
 | GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid<br>query:source_url<br>query:role=preview<br>query:position=0 | - |
 | GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid | - |
 | GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid | - |
 | DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid | - |
 | DELETE | `/api/v1/articles/{tid}/curated` | `JWT` | path:tid | - |
 
-R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/ps`；附加剧照由 `javdb-gallery` 从 JavDB `preview_images` 读取并通过 AVDB 代理返回。JavDB 图片接口会校验候选属于当前番号，并检查实际图片内容与大小。`{tid}/images` 继续返回资源库首阶段的快速图片列表，`{tid}/javdb-images` 用于独立的 JavDB 剧照第二阶段，便于页面先显示已有图片、再补齐后台候选。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
+`r18-gallery` 提供本地 R18.DEV 主图；`r18-gallery/still` 校验并代理当前番号的 R18 剧照。`javdb-gallery` 虽保留兼容名称，现在优先返回有效 R18 剧照，没有时才按已启用的 JavDB 剧照兜底开关获取 `preview_images`，R18 分支带有 `source: "r18"`，JavDB 兜底响应保留 `images/total/skipped/reason`，不能假设一定含 `source`。`{tid}/images` 返回首阶段图片，`{tid}/javdb-images` 负责第二阶段补齐，同样优先 R18。当前源码的 `{tid}/cover` 依次尝试 R18、原图和 JavDB 候选，全部失败才返回 404；旧 `{tid}/image` 封面请求会转入同一流程。图片接口另保留 6 条配套 `HEAD` 路由。图片候选需符合当前番号和允许的来源；R18 候选还校验图片内容与 30 KiB 下限，JavDB 剧照代理不采用该字节门槛。JavDB 登录失效时停止其图片兜底，重新保存有效登录后恢复。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
 
 #### 后台批量下载任务
 
@@ -285,13 +287,12 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 连接测试使用请求体中的当前配置，不会保存下载器配置或创建下载任务。OpenList 返回可用 `tools`；Aria2 返回 `version`、`enabled_features` 和 `default_dir`。目录接口的 `downloader_id` 现支持 `openlist`、`aria2`：OpenList 返回已有子目录，Aria2 不提供目录列表、通过 `manual_input` 提示手动输入；已配置根目录存在时，路径限制在根目录及其子目录内。保存连接与目录使用 `POST /api/v1/config/`，配置键分别为 `Downloader.openlist`、`Downloader.aria2`，具体字段见 [下载工具](设置-下载工具)。
 
-### 数据库与同步（32 条）
+### 数据库与同步（31 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
 | DELETE | `/api/v1/database/actor` | `JWT` | - | - |
 | GET | `/api/v1/database/actor/export` | `JWT` | query:format=avdb | - |
-| POST | `/api/v1/database/actor/export/mdc-ng/write` | `JWT` | - | - |
 | POST | `/api/v1/database/actor/import` | `JWT` | - | 演员映射 XML 上传表单<br><small>file</small> |
 | GET | `/api/v1/database/actor/mapping` | `API Key` | query:keyword<br>query:page=1<br>query:page_size=1000 | - |
 | GET | `/api/v1/database/actor/online/check` | `JWT` | - | - |
@@ -326,7 +327,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 
 ### JavDB 在线资源与订阅（104 条）
 
-本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，但立即检查、全量检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
+本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，影片与演员的立即检查及对应类型批量检查支持无登录本地匹配；其他聚合发现、综合检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -357,7 +358,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除演员父订阅并停止发现 |
 | POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除系列父订阅并停止发现 |
 | POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除片商/导演/清单/番号父订阅并停止发现 |
-| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查演员订阅；需 JavDB 登录 |
+| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 匿名发现演员作品并匹配本地资源；有效登录时可查询启用的在线来源 |
 | POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查系列订阅；需 JavDB 登录 |
 | POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查片商、清单、番号或导演订阅；需 JavDB 登录 |
 | GET | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | - | 读取订阅默认资源规则 |
@@ -375,7 +376,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/subscriptions/share/analyze` | `API Key/JWT` | - | JavdbSubscriptionShareTextForm | 分析 AVDBSHARE 或 DBO 分享码 |
 | POST | `/api/v1/javdb/subscriptions/share/import` | `API Key/JWT` | - | JavdbSubscriptionShareImportForm | 预览后导入订阅分享码 |
 | POST | `/api/v1/javdb/subscriptions/sync` | `API Key/JWT` | - | - | 同步 JavDB 想看；需 JavDB 登录 |
-| POST | `/api/v1/javdb/subscriptions/check-all` | `API Key/JWT` | query:kind=movie | - | 检查全部订阅；需 JavDB 登录 |
+| POST | `/api/v1/javdb/subscriptions/check-all` | `API Key/JWT` | query:kind=movie | - | 检查指定类型全部订阅；movie/actor 支持无登录本地匹配，其他类型需要登录 |
 | POST | `/api/v1/javdb/subscriptions/batch` | `API Key/JWT` | - | JavdbSubscriptionBatchActionForm<br><small>kind, action, ids</small> | 批量启用、暂停、删除影片/演员订阅；影片还支持标记完成 |
 | POST | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | query:kind=movie<br>query:subscription_id | - | 启动后台订阅检查任务 |
 | GET | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | - | - | 读取运行中的订阅检查任务及进度 |
@@ -386,7 +387,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/javdb/subscriptions/check-tasks/{task_id}/stop` | `API Key/JWT` | path:task_id | - | 协作式停止订阅检查任务 |
 | PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSubscriptionForm | 更新影片订阅 |
 | DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除影片订阅 |
-| POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；需 JavDB 登录 |
+| POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；支持无登录本地匹配 |
 | GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商、导演、清单或标签；影片/标签结果可用 `all`、`magnets`、`can_play`、`subtitle` 筛选；可选 JavDB 会话 |
 | GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all | - | 读取在线标签 |
 | GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1<br>query:limit=50 | - | 按有码、无码或欧美分类读取演员列表；需 JavDB 登录 |
@@ -452,8 +453,8 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | PATCH | `/api/v1/telegram-monitor/enabled` | `JWT` | - | MonitorSwitch | 监控总开关，开启前必须已登录 |
 | POST | `/api/v1/telegram-monitor/login/code` | `JWT` | - | AccountSettings（可选） | 请求验证码，返回 request_id |
 | POST | `/api/v1/telegram-monitor/login/verify` | `JWT` | - | LoginCode | 提交验证码或两步验证密码 |
-| POST | `/api/v1/telegram-monitor/logout` | `JWT` | - | - | 撤销授权并移除会话规则 |
-| POST | `/api/v1/telegram-monitor/logout/force` | `JWT` | - | - | 强制断开并清除本地账号、规则、记录、去重及 TG 下载日志；不撤销远端授权 |
+| POST | `/api/v1/telegram-monitor/logout` | `JWT` | - | LogoutOptions（可选） | 撤销授权并移除会话规则，按选项保留历史与去重 |
+| POST | `/api/v1/telegram-monitor/logout/force` | `JWT` | - | LogoutOptions（可选） | 强制断开并清除本地账号和规则，按选项保留历史与去重；不撤销远端授权 |
 | GET | `/api/v1/telegram-monitor/dialogs` | `JWT` | - | - | 读取当前账号可访问会话 |
 | PUT | `/api/v1/telegram-monitor/channels` | `JWT` | - | ChannelRule | 创建或更新会话规则 |
 | DELETE | `/api/v1/telegram-monitor/channels/{channel_id}` | `JWT` | path:channel_id | - | 移除规则并跳过关联待处理工作 |
@@ -480,7 +481,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/telegram-monitor/login/qr` | `JWT` | - | AccountSettings | 开始扫码登录 |
 | POST | `/api/v1/telegram-monitor/login/qr/status` | `JWT` | - | LoginRequest | 读取扫码状态；按响应继续两步验证 |
 
-强制退出无请求体，可在限流或常规注销无法完成时使用；会取消旧账号工作并清除 API ID、API Hash、手机号、会话和所有本地监控状态，保留已导出 LTX、下载器任务和目标消息。它不同于取链/处理记录的隐藏历史或发布记录清理；Telegram 服务端会话需另到设备管理撤销。账号重置期间的旧请求返回“原 TG 账号操作已取消，请重新登录”，调用方不应重放旧账号的写请求。
+普通退出与强制退出都接受可选的 `LogoutOptions`；传 `{}` 或省略对象中的字段时，默认保留取链、发布、处理三类记录及对应去重信息，字段须为 JSON 布尔值。普通退出省略整个请求体也会保留；强制退出省略整个请求体时保留旧版全部清理语义，需要保留历史的客户端应明确发送 `{}` 或三项 `true`。强制退出可在限流或常规注销无法完成时使用，会取消旧账号工作并清除 API ID、API Hash、手机号、授权会话和规则；保留已导出资源、下载器任务和目标消息。取消保留处理记录时也会清除关联 TG 下载日志。退出时保留历史不会恢复已取消的待处理任务；强制退出后的 Telegram 服务端会话需另到设备管理撤销。账号重置期间的旧请求返回“原 TG 账号操作已取消，请重新登录”，调用方不应重放旧账号的写请求。
 
 状态响应的会话对象新增 `source_pending`、`source_completed`、`source_failed`、`source_error`，用于单独报告原消息补全；跳过或失败不等同于 LTX 导出或目标发布失败。`GET .../export-issues` 返回的 `record_notices`、`record_notice_total` 说明无可逐条操作链接的历史警告，区别于 `items/total` 的真正待修正资源；不要仅依靠提示文字构造导出写入。
 
@@ -538,7 +539,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/stats` | `API Key/JWT` | - | - |
 
-### 图片代理（8 条）
+### 图片代理（9 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -547,6 +548,7 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | POST | `/api/v1/img-proxy/cache/clear` | `公开` | - | - |
 | GET | `/api/v1/img-proxy/cache/items` | `公开` | query:min_bytes=0<br>query:limit=100 | - |
 | GET | `/api/v1/img-proxy/cache/stats` | `公开` | - | - |
+| GET | `/api/v1/img-proxy/telegram/{cache_key}` | `公开` | path:cache_key | - |
 | GET | `/api/v1/img-proxy/cache/{cache_key}` | `公开` | path:cache_key | - |
 | GET | `/api/v1/img-proxy/login-posters` | `公开` | - | - |
 | GET | `/api/v1/img-proxy/login-posters/{poster_key}` | `公开` | path:poster_key | - |
@@ -685,9 +687,13 @@ R18 图像接口现在只负责本地 R18.DEV 的高清 `Thumb/pl` 和 `Poster/p
 | `in_stock` | boolean \| null | 否 | |
 | `emby_in_library` | boolean \| null | 否 | |
 | `emby_deleted` | boolean \| null | 否 | |
+| `emby_history_pending` | boolean \| null | 否 | |
+| `emby_library_id` | string \| null | 否 | |
 | `include_r18_high_res_cover` | boolean \| null | 否 | `false` |
 | `date_range` | object \| null | 否 | |
 | `number` | string \| null | 否 | |
+
+`emby_history_pending=true` 筛选历史状态待核实的资源；它不表示确认删除。`emby_library_id` 按具体 Emby 媒体库过滤入库匹配，使用媒体库 ID；相关状态、同号提示及刷新边界见 [资源库](资源库#已下载与已入库标识)。
 
 ### ArticleLibraryStatusQuery（`ArticleLibraryStatusQuery`）
 
@@ -1070,6 +1076,9 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `save_path` | string | 否 | `""` |
 | `save_path_label` | string | 否 | `""` |
 | `sync_existing` | boolean | 否 | `false`；为 `true` 时同步未完成的现有订阅 |
+| `auto_complete_library_ids` | string[]，最多 200 项 | 否 | `[]`；空数组不触发已入库自动完成 |
+
+`auto_complete_library_ids` 单独控制“已入库自动完成”的媒体库范围，应填写 Emby 配置已选择的媒体库 ID；旧版已保存配置缺少此字段时，首次读取沿用 Emby 已选择媒体库，明确保存 `[]` 则不自动完成。不改变资源库展示范围，也不会重新打开已完成订阅。
 
 #### JavdbSubscriptionResourcePriorityForm
 
@@ -1192,7 +1201,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 
 `JavdbSubscriptionShareImportForm` 同时包含 `JavdbSubscriptionShareTextForm` 和 `JavdbSubscriptionShareOptions` 的字段；分析接口只需要 `share_text`，导入接口还可以选择导入范围。
 
-分析返回各类数量和 `new`、`exists_local`、`invalid`、`duplicates` 统计；导入跳过本地已有订阅、黑名单规则及自动订阅配置。想看自动订阅仅导入来源开关与同步时间，保留接收端其余调度设置；新导入自动订阅配置后，定时器会重新加载，并仍遵守接收端定期检查总开关与 JavDB 登录要求。
+分析返回各类数量和 `new`、`exists_local`、`invalid`、`duplicates` 统计；导入跳过本地已有订阅、黑名单规则及自动订阅配置。想看自动订阅仅导入来源开关与同步时间，保留接收端其余调度设置；新导入自动订阅配置后，定时器会重新加载，并仍遵守接收端定期检查总开关与依赖登录的操作限制。
 
 #### JavdbSubscriptionBatchActionForm
 
@@ -1230,7 +1239,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `content_types` | (`0` \| `1` \| `2` \| `3`)[]，1–4 项 | 否 | `["0","1","2","3"]`，分别为有码、无码、欧美、FC2 |
 | `download_targets` | JavdbCategoryDownloadTarget[]，最多 4 项 | 否 | `[]` |
 
-保存后重载新种定时计划；发现和检查仍需有效 JavDB 会话。只接收上游带新种标记的影片，使用默认资源规则，跳过已有订阅与归档；普通模式使用每日时间或 `03:00`，Cron 模式共用表达式。分享选项 `include_new_magnets` 默认为 `true`，用于导出新种自动订阅配置。
+保存后重载新种定时计划；新种发现仍需有效 JavDB 会话，已有影片订阅检查遵循本地匹配回退规则。只接收上游带新种标记的影片，使用默认资源规则，跳过已有订阅与归档；普通模式使用每日时间或 `03:00`，Cron 模式共用表达式。分享选项 `include_new_magnets` 默认为 `true`，用于导出新种自动订阅配置。
 
 ### 自动发现类订阅分类下载目标
 
@@ -1256,13 +1265,14 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `MonitorPreferences` | `notify` 必填 boolean；`bot_max_auto_retries` 必填整数，0–20 |
 | `LoginRequest` | `request_id` 必填，1–128 字符，用于扫码状态或取消登录 |
 | `ResourceSource` | `site` 必填 `none`、`ltx` 或 `ftav`；`confirmed=false`，选择来源必须显式确认 |
+| `LogoutOptions` | `keep_resolutions=true`、`keep_forwards=true`、`keep_records=true`；均为严格 JSON boolean，分别保留取链、发布、处理记录及对应去重信息 |
 | `MonitorSwitch` | `enabled` 必填 boolean |
 | `LoginCode` | `request_id` 必填，1–128 字符，来自验证码或扫码请求；`code` 默认空、最多 32 字符；`password` 默认空、最多 256 字符；两步验证时按响应继续提交同一 request_id |
 | `RepublishForwards` / `ResolutionRetry` | `request_id` 必填 UUID；单条取链重试允许省略整个请求体，批量重试和重新发布应保留同一逻辑请求 UUID，避免重复排队 |
 | `ResolutionBatchRetry` | 继承 `ResolutionRetry`，`status=issues`，可选 `issues`、`failed`、`uncertain`、`timeout` |
 | `LtxExportConfirmation` | `confirmed=false`；导出前必须显式确认来源 |
 | `LtxAutoExport` | 继承 `LtxExportConfirmation`，`enabled` 必填 boolean；用于来源确认和自动导出开关 |
-| `LtxResourceReview` | `message_id` 必填正整数；`fingerprint` 必填 1–128 字符；`action` 必填 `export` 或 `delete`；`number` 默认空、最多 128 字符，导出时必须为能在 JavDB 精确匹配的完整番号 |
+| `LtxResourceReview` | `message_id` 必填正整数；`fingerprint` 必填 1–128 字符；`action` 必填 `export` 或 `delete`；`number` 默认空、最多 128 字符，`title` 默认空、最多 255 字符；导出需要有效完整番号和可用标题，频道标题缺失时由此字段补充，不要求 JavDB 精确匹配；图片按当前补全规则兜底 |
 
 #### ChannelRule
 
@@ -1343,6 +1353,10 @@ X-API-Key: YOUR_AVDB_API_TOKEN
 ~~~
 
 返回 `data.items` 中的 `proxy_url` 是 AVDB 图片代理地址。它不需要 Emby Person ID，也不会把图片写入 Emby；如果需要把候选头像写入 Emby，才调用演员目录中的 `POST /api/v1/actors/{actor_id}/image/gfriends`。
+
+### Emby STRM 原片大小接口
+
+`POST /Plugins/AvdbMagicTools/Items/StrmOriginalSizes` 属于 **Emby 插件**，不在本页 AVDB `/api/` 数量内。使用 Emby 管理员 API 密钥，一次最多提交 500 个 `ItemIds`，按条目返回 `ok`、`unknown`、`not_strm` 或 `not_found`，有效项含独立版本的原片字节数和可用 NFO 番号。AVDB 在刷新媒体库和相关 Webhook 中调用；仅执行匹配不会重新读取 NFO。启用条件和失败处理见 [Emby 插件](Emby插件#strm-原片大小与-avdb-资源版本匹配) 与 [Emby 设置](设置-Emby)。
 
 ### 演员映射表同步
 
