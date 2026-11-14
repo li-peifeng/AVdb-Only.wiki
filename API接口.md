@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，按当前已提交代码盘点于 **2026-11-13**。本次共盘点 **355 条可调用的 `/api/` method/path 接口**（图片接口另有 6 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。本次同步 R18 剧照与 TG 图片接口、资源封面候选接口、TG 退出保留选项、Emby 历史待核实与媒体库筛选，以及订阅离线匹配规则；移除旧 MDC-NG 映射写入接口。此目录按源码核对，部署版本的接口以其 `/openapi.json` 为准；`/{tid}/cover` 的当前源码行为尚未单独核实进入公开 OTA。
+> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，接口目录盘点于 **2026-11-13**，使用说明更新至公开 OTA **20261114-1818**。本次共盘点 **355 条可调用的 `/api/` method/path 接口**（图片接口另有 6 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。本次同步 R18 剧照与 TG 图片接口、资源封面候选接口、TG 退出保留选项、Emby 历史待核实与媒体库筛选，以及订阅离线匹配规则；移除旧 MDC-NG 映射写入接口。部署版本的接口以其 `/openapi.json` 为准。
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -162,7 +162,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid | - |
 | DELETE | `/api/v1/articles/{tid}/curated` | `JWT` | path:tid | - |
 
-`r18-gallery` 提供本地 R18.DEV 主图；`r18-gallery/still` 校验并代理当前番号的 R18 剧照。`javdb-gallery` 虽保留兼容名称，现在优先返回有效 R18 剧照，没有时才按已启用的 JavDB 剧照兜底开关获取 `preview_images`，R18 分支带有 `source: "r18"`，JavDB 兜底响应保留 `images/total/skipped/reason`，不能假设一定含 `source`。`{tid}/images` 返回首阶段图片，`{tid}/javdb-images` 负责第二阶段补齐，同样优先 R18。当前源码的 `{tid}/cover` 依次尝试 R18、原图和 JavDB 候选，全部失败才返回 404；旧 `{tid}/image` 封面请求会转入同一流程。图片接口另保留 6 条配套 `HEAD` 路由。图片候选需符合当前番号和允许的来源；R18 候选还校验图片内容与 30 KiB 下限，JavDB 剧照代理不采用该字节门槛。JavDB 登录失效时停止其图片兜底，重新保存有效登录后恢复。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
+`r18-gallery` 提供本地 R18.DEV 主图；`r18-gallery/still` 校验并代理当前番号的 R18 剧照。`javdb-gallery` 虽保留兼容名称，现在优先返回有效 R18 剧照，没有时才按已启用的 JavDB 剧照兜底开关获取 `preview_images`，R18 分支带有 `source: "r18"`，JavDB 兜底响应保留 `images/total/skipped/reason`，不能假设一定含 `source`。`{tid}/images` 返回首阶段图片，`{tid}/javdb-images` 负责第二阶段补齐，同样优先 R18。`{tid}/cover` 依次尝试 R18、原图和 JavDB 候选，全部失败才返回 404；旧 `{tid}/image` 封面请求会转入同一流程。图片接口另保留 6 条配套 `HEAD` 路由。图片候选需符合当前番号和允许的来源；R18 候选还校验图片内容与 30 KiB 下限，JavDB 剧照代理不采用该字节门槛。JavDB 登录失效时停止其图片兜底，重新保存有效登录后恢复。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
 
 #### 后台批量下载任务
 
@@ -1465,6 +1465,6 @@ curl -X POST "$AVDB_BASE_URL/api/v1/articles/download/raw/manul" \
 
 ## 与代码的对应关系
 
-本页目录来源于 Avdb 当前应用的实际路由注册；核心入口是 `app/api/application.py`，分组路由位于 `app/api/v1/` 和 `app/api/webhook/`。升级后若接口变化，应同时检查 `/openapi.json`、访问令牌页面的动态开放接口列表和本页。
+升级后若接口变化，请检查实例的 `/openapi.json`、访问令牌页面的动态开放接口列表和本页。
 
 [← 返回首页](Home) · [访问令牌](访问令牌) · [设置 → Emby](设置-Emby)
