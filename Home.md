@@ -13,7 +13,13 @@
 
 > 想了解版本变更？查看 [更新日志](更新日志)。
 
-> 本轮说明核对于 **2026-11-13**，公开版本为 [应用 OTA `20261113-1637`](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261113-1637) 与 [Magic Tools `2026.11.13.230`](https://github.com/li-peifeng/AVdb-Only/tree/main/Avdb-Magic-Tools)。具体功能还需安装对应版本并完成配置。
+> 本轮说明核对于 **2026-11-17**，公开版本为 [应用 OTA `20261117-0033`](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261117-0033) 与 [Magic Tools `2026.11.13.230`](https://github.com/li-peifeng/AVdb-Only/tree/main/Avdb-Magic-Tools)。具体功能还需安装对应版本并完成配置。
+
+## 近期使用说明
+
+- [演员页面 ID 与 JSON 导入导出](设置-数据库#演员页面-id-json)：维护已有演员的 JavDB 页面 ID，导出时可选择完整 XML 或页面 ID JSON。
+- [在线演员与搜索](在线资源#未登录时搜索本地演员)：未登录 JavDB 时，按姓名或别名搜索本地已收录演员并查看作品；成功浏览演员页后自动补充映射。
+- [资源库手动更新](设置-数据库#手动选择更新站点)：手动强制全量更新可多选站点，普通更新沿用已保存的站点范围。
 
 ## 快速开始
 

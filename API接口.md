@@ -292,8 +292,8 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
 | DELETE | `/api/v1/database/actor` | `JWT` | - | - |
-| GET | `/api/v1/database/actor/export` | `JWT` | query:format=avdb | - |
-| POST | `/api/v1/database/actor/import` | `JWT` | - | 演员映射 XML 上传表单<br><small>file</small> |
+| GET | `/api/v1/database/actor/export` | `JWT` | query:format=avdb（完整 XML）或 json（页面 ID） | - |
+| POST | `/api/v1/database/actor/import` | `JWT` | - | 演员映射 XML 或页面 ID JSON 上传表单<br><small>file</small> |
 | GET | `/api/v1/database/actor/mapping` | `API Key` | query:keyword<br>query:page=1<br>query:page_size=1000 | - |
 | GET | `/api/v1/database/actor/online/check` | `JWT` | - | - |
 | POST | `/api/v1/database/actor/online/update` | `JWT` | - | - |
