@@ -137,14 +137,14 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/articles/categories` | `JWT` | - | - |
 | GET | `/api/v1/articles/download` | `JWT` | query:tid | - |
-| GET | `/api/v1/articles/download/batch` | `JWT` | query:tids | - |
+| GET | `/api/v1/articles/download/batch` | `JWT` | query:tids<br>query:include_resource_groups=false | - |
 | GET | `/api/v1/articles/download/batch/tasks` | `API Key/JWT` | - | - |
 | GET | `/api/v1/articles/download/manul` | `API Key/JWT` | query:tid<br>query:downloader<br>query:save_path | - |
-| GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids<br>query:downloader<br>query:save_path | - |
+| GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids<br>query:downloader<br>query:save_path<br>query:include_resource_groups=false | - |
 | POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
 | POST | `/api/v1/articles/import/excel` | `JWT` | - | 资源文件上传表单<br><small>file</small> |
-| POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids</small> |
-| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, emby_history_pending, emby_library_id, emby_exclude_same_number, include_r18_high_res_cover, date_range, number</small> |
+| POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids, include_resource_groups=false</small> |
+| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, emby_history_pending, emby_library_id, emby_exclude_same_number, include_r18_high_res_cover, date_range, number, include_resource_groups=false</small> |
 | POST | `/api/v1/articles/library-status` | `JWT` | - | ArticleLibraryStatusQuery<br><small>numbers（最多 100 个）</small> |
 | GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword 或 query:num（按番号查询） | - |
 | GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
@@ -159,10 +159,14 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid<br>query:source_url<br>query:role=preview<br>query:position=0 | - |
 | GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid | - |
 | GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid | - |
-| DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid | - |
-| DELETE | `/api/v1/articles/{tid}/curated` | `JWT` | path:tid | - |
+| DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid<br>query:include_resource_groups=false | - |
+| DELETE | `/api/v1/articles/{tid}/curated` | `JWT` | path:tid<br>query:include_resource_groups=false | - |
 
 `r18-gallery` 提供本地 R18.DEV 主图；`r18-gallery/still` 校验并代理当前番号的 R18 剧照。`javdb-gallery` 虽保留兼容名称，现在优先返回有效 R18 剧照，没有时才按已启用的 JavDB 剧照兜底开关获取 `preview_images`，R18 分支带有 `source: "r18"`，JavDB 兜底响应保留 `images/total/skipped/reason`，不能假设一定含 `source`。`{tid}/images` 返回首阶段图片，`{tid}/javdb-images` 负责第二阶段补齐，同样优先 R18。`{tid}/cover` 依次尝试 R18、原图和 JavDB 候选，全部失败才返回 404；旧 `{tid}/image` 封面请求会转入同一流程。图片接口另保留 6 条配套 `HEAD` 路由。图片候选需符合当前番号和允许的来源；R18 候选还校验图片内容与 30 KiB 下限，JavDB 剧照代理不采用该字节门槛。JavDB 登录失效时停止其图片兜底，重新保存有效登录后恢复。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
+
+#### 同帖资源组
+
+从 **20261204-1739** 起，`include_resource_groups` 是可选布尔参数，默认 `false`。搜索时启用后，同一 Telegram 消息中同番号的 LTX 或 FT.A.V 资源可合为一个结果，`resource_links` 包含组内可用链接。复制磁力、批量下载或排除资源时启用该参数，指定的 `tid` 会扩展为其所在组的有效条目。排除接口只修改资源库状态。
 
 #### 后台批量下载任务
 
