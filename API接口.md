@@ -329,14 +329,15 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 `GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
-### JavDB 在线资源与订阅（104 条）
+### JavDB 在线资源与订阅（105 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，影片与演员的立即检查及对应类型批量检查支持无登录本地匹配；其他聚合发现、综合检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/javdb/account` | `API Key/JWT` | - | - | 读取服务端保存的 JavDB 登录状态 |
-| POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | JavdbLoginPayload<br><small>username, password</small> | 保存加密会话 Token |
+| POST | `/api/v1/javdb/account/login/captcha` | `API Key/JWT` | - | - | 获取登录所需的 `captcha_key`、图片 `image` 和有效秒数 `expires_in` |
+| POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | JavdbLoginPayload<br><small>username, password, captcha_key, captcha</small> | 提交图形验证码和账号密码，保存加密会话 Token |
 | POST | `/api/v1/javdb/account/login/authorization` | `API Key/JWT` | - | JavdbAuthorizationLoginPayload<br><small>authorization</small> | 验证并加密保存现有 Authorization 凭据，不创建新登录会话 |
 | POST | `/api/v1/javdb/account/logout` | `API Key/JWT` | - | - | 清除保存的 JavDB 会话 |
 | GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:sort_by=create_time<br>query:sort_order=desc<br>query:keyword | - | 影片订阅；关键词匹配番号、标题和已匹配资源名；不带分页参数时保持数组兼容 |
@@ -994,6 +995,10 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | --- | --- | --- | --- |
 | `username` | string | 是 | |
 | `password` | string | 是 | |
+| `captcha_key` | string | 是 | |
+| `captcha` | string | 是 | |
+
+先调用 `/api/v1/javdb/account/login/captcha` 获取 `captcha_key` 和图片，填写图片中的验证码后提交登录。图片为 `data:` URL。验证码无效或过期时，需要重新获取验证码再提交。
 
 #### JavdbAuthorizationLoginPayload
 
