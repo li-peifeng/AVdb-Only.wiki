@@ -1,6 +1,6 @@
 # API 接口
 
-> 本页记录当前 Avdb 后端实际注册的外部 HTTP API，接口目录盘点于 **2026-11-13**，使用说明更新至公开 OTA **20261114-1818**。本次共盘点 **355 条可调用的 `/api/` method/path 接口**（图片接口另有 6 条 `HEAD` 路由），包括鉴权接口、公开图片/播放接口、JavDB 在线资源与订阅、TG 监控、Webhook，以及一个为网页内部导航保留但不出现在 OpenAPI 文档中的重定向接口。本次同步 R18 剧照与 TG 图片接口、资源封面候选接口、TG 退出保留选项、Emby 历史待核实与媒体库筛选，以及订阅离线匹配规则；移除旧 MDC-NG 映射写入接口。部署版本的接口以其 `/openapi.json` 为准。
+> 接口目录已按公开版本 **20261209-2150** 核对，共 357 个 HTTP 方法与路径组合，另有 6 个图片 `HEAD` 接口。部署实例的参数可在 `/openapi.json` 查询。[公开发布说明](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261209-2150)
 >
 > 详细页面入口：**控制中心 → API 接口**。令牌创建和安全管理见 [访问令牌](访问令牌)。
 
@@ -144,7 +144,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
 | POST | `/api/v1/articles/import/excel` | `JWT` | - | 资源文件上传表单<br><small>file</small> |
 | POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids, include_resource_groups=false</small> |
-| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_deleted, emby_history_pending, emby_library_id, emby_exclude_same_number, include_r18_high_res_cover, date_range, number, include_resource_groups=false</small> |
+| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_library_id, include_r18_high_res_cover, date_range, number, search_mode, include_resource_groups=false</small> |
 | POST | `/api/v1/articles/library-status` | `JWT` | - | ArticleLibraryStatusQuery<br><small>numbers（最多 100 个）</small> |
 | GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword 或 query:num（按番号查询） | - |
 | GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
@@ -329,7 +329,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 `GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
-### JavDB 在线资源与订阅（105 条）
+### JavDB 在线资源与订阅（106 条）
 
 本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，影片与演员的立即检查及对应类型批量检查支持无登录本地匹配；其他聚合发现、综合检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
@@ -393,7 +393,8 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSubscriptionForm | 更新影片订阅 |
 | DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除影片订阅 |
 | POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；支持无登录本地匹配 |
-| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商、导演、清单或标签；影片/标签结果可用 `all`、`magnets`、`can_play`、`subtitle` 筛选；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/search/actors/local` | `API Key/JWT` | query:q*<br>query:page=1<br>query:limit=24 | - | 在本地按演员姓名或别名查找已有页面 ID 的演员，无需 JavDB 登录 |
+| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商、导演、清单或标签；影片/标签结果可用 `all`、`magnets`、`can_play`、`subtitle` 筛选，需 JavDB 登录 |
 | GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all | - | 读取在线标签 |
 | GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1<br>query:limit=50 | - | 按有码、无码或欧美分类读取演员列表；需 JavDB 登录 |
 | GET | `/api/v1/javdb/actors/recommend` | `API Key/JWT` | - | - | 读取推荐、新人、月榜和 FANZA(DMM) 演员；需 JavDB 登录 |
@@ -415,7 +416,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/javdb/movies/recommend` | `API Key/JWT` | query:type<br>query:period | - | 推荐影片 |
 | GET | `/api/v1/javdb/reviews/hotly` | `API Key/JWT` | query:period=daily | - | 热门评论/评测 |
 | GET | `/api/v1/javdb/movies/top` | `API Key/JWT` | query:period<br>query:type=all<br>query:type_value<br>query:start_rank=1<br>query:ignore_watched=false<br>query:page=1<br>query:limit=50 | - | TOP 250；账户筛选需 JavDB 登录 |
-| GET | `/api/v1/javdb/movies/may-also-like` | `API Key/JWT` | query:movie_id* | - | 读取猜你喜欢；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/movies/may-also-like` | `API Key/JWT` | query:movie_id* | - | 读取猜你喜欢，需 JavDB 登录 |
 | GET | `/api/v1/javdb/movies/{movie_id}/preview.m3u8` | `API Key/JWT` | path:movie_id | - | 获取预告片 HLS 播放清单 |
 | GET | `/api/v1/javdb/movies/{movie_id}/play` | `API Key/JWT` | path:movie_id<br>query:source_id | - | 正片播放；需 JavDB 登录和上游权限 |
 | GET | `/api/v1/javdb/preview/assets` | `API Key/JWT` | query:url*<br>query:movie_id* | - | 代理预览资源 |
@@ -435,7 +436,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/javdb/lists/{list_id}` | `API Key/JWT` | path:list_id | - | 读取清单详情；需 JavDB 登录 |
 | POST | `/api/v1/javdb/lists/{list_id}/collection` | `API Key/JWT` | path:list_id | JavdbListCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏清单；需 JavDB 登录 |
 | POST | `/api/v1/javdb/lists/{list_id}/movie` | `API Key/JWT` | path:list_id | JavdbListMovieActionPayload<br><small>movie_id, action=add/remove</small> | 添加或移除清单影片；需 JavDB 登录 |
-| GET | `/api/v1/javdb/movies/{movie_id}` | `API Key/JWT` | path:movie_id<br>query:from_rankings=false<br>query:fresh_score=false | - | 影片详情；可选 JavDB 会话；`fresh_score=true` 请求时跳过部分详情缓存/回退 |
+| GET | `/api/v1/javdb/movies/{movie_id}` | `API Key/JWT` | path:movie_id<br>query:from_rankings=false<br>query:fresh_score=false | - | 影片详情需 JavDB 登录，`fresh_score=true` 请求时跳过部分详情缓存/回退 |
 | GET | `/api/v1/javdb/movies/{movie_id}/magnets` | `API Key/JWT` | path:movie_id<br>query:number | - | 读取在线磁链；可选 JavDB 会话 |
 | POST | `/api/v1/javdb/movies/{movie_id}/comment-resources/sync` | `API Key/JWT` | path:movie_id | - | 提取评论区磁力/ED2K 资源 |
 | GET | `/api/v1/javdb/movies/{movie_id}/comment-resources` | `API Key/JWT` | path:movie_id | - | 读取已提取的评论区资源 |
@@ -691,14 +692,14 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `category` | string \| null | 否 | |
 | `in_stock` | boolean \| null | 否 | |
 | `emby_in_library` | boolean \| null | 否 | |
-| `emby_deleted` | boolean \| null | 否 | |
-| `emby_history_pending` | boolean \| null | 否 | |
 | `emby_library_id` | string \| null | 否 | |
 | `include_r18_high_res_cover` | boolean \| null | 否 | `false` |
 | `date_range` | object \| null | 否 | |
 | `number` | string \| null | 否 | |
+| `search_mode` | `number`、`keyword` 或 null | 否 | |
+| `include_resource_groups` | boolean | 否 | `false` |
 
-`emby_history_pending=true` 筛选历史状态待核实的资源；它不表示确认删除。`emby_library_id` 按具体 Emby 媒体库过滤入库匹配，使用媒体库 ID；相关状态、同号提示及刷新边界见 [资源库](资源库#已下载与已入库标识)。
+`in_stock` 按当前链接的资源哈希是否出现在下载器已接受的提交记录中筛选。`emby_in_library` 按已同步的 Emby 媒体是否含有相同完整番号筛选。两个字段均可传 `true`、`false` 或留空。按入库或未入库筛选时，可同时传 `emby_library_id` 限定媒体库。示例见[资源库](资源库#已下载与已入库标识)。
 
 ### ArticleLibraryStatusQuery（`ArticleLibraryStatusQuery`）
 
@@ -706,7 +707,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | --- | --- | --- | --- |
 | `numbers` | string[] | 否 | `[]` |
 
-最多提交 100 个番号；接口返回这些番号对应的本地资源库/Emby 关联状态，以及 `local_subtitle_matches` 字段（番号到本地字幕匹配结果的映射）。`downloaded_numbers` 按已接受下载的历史记录关联番号，供“已下载 / 已入库 / 已下载入库”标识使用，不代表文件已落地。兼容字段 `magnet_counts` 现在统计完整番号下去重后的磁力与 ED2K 总数，不再仅计磁力；同协议/hash 的重命名或重复资源只计一次。
+一次最多提交 100 个番号。`matched_numbers` 列出已入库番号，`matched_items` 包含命中的 Emby 条目、详情链接和 `library_names` 媒体库名列表。`magnet_counts` 按完整番号统计去重后的磁力与 ED2K 链接数，`local_subtitle_matches` 返回本地字幕匹配结果。要查看具体资源的下载状态，请使用资源搜索接口。
 
 ### LocalSubtitleScanRequest（`LocalSubtitleScanRequest`）
 
@@ -1365,7 +1366,7 @@ X-API-Key: YOUR_AVDB_API_TOKEN
 
 ### Emby STRM 原片大小接口
 
-`POST /Plugins/AvdbMagicTools/Items/StrmOriginalSizes` 属于 **Emby 插件**，不在本页 AVDB `/api/` 数量内。使用 Emby 管理员 API 密钥，一次最多提交 500 个 `ItemIds`，按条目返回 `ok`、`unknown`、`not_strm` 或 `not_found`，有效项含独立版本的原片字节数和可用 NFO 番号。AVDB 在刷新媒体库和相关 Webhook 中调用；仅执行匹配不会重新读取 NFO。启用条件和失败处理见 [Emby 插件](Emby插件#strm-原片大小与-avdb-资源版本匹配) 与 [Emby 设置](设置-Emby)。
+`POST /Plugins/AvdbMagicTools/Items/StrmOriginalSizes` 属于 **Emby 插件**，不在本页 AVDB `/api/` 数量内。使用 Emby 管理员 API 密钥，一次最多提交 500 个 `ItemIds`，按条目返回 `ok`、`unknown`、`not_strm` 或 `not_found`，有效项含独立版本的原片字节数和可用 NFO 番号。AVDB 当前按完整番号判断入库，普通影片与 STRM 使用同一规则。调用原片大小接口的条件及返回值见[Emby 插件](Emby插件#strm-原片大小接口)。
 
 ### 演员映射表同步
 
@@ -1417,7 +1418,8 @@ curl -X POST "$AVDB_BASE_URL/api/v1/articles/search" \
     "category": "",
     "in_stock": null,
     "emby_in_library": null,
-    "emby_deleted": null,
+    "emby_library_id": null,
+    "search_mode": "number",
     "include_r18_high_res_cover": false,
     "date_range": null,
     "number": ""
