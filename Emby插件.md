@@ -8,13 +8,13 @@ Avdb Magic Tools 安装在 **Emby 服务器**上，可补全影片图片、同�
 
 | 项目 | 值 |
 | --- | --- |
-| 当前发布版本 | `2026.12.10.235` |
+| 当前发布版本 | `2026.12.12.236` |
 | 插件 GUID | `28abc939-6af7-44d1-99d3-7bc5e2d52610` |
 | 文件名 | `Avdb.MagicTools.Plugin.dll` |
 | 最低 Emby 版本 | `4.8.11.0` |
-| 当前文件 SHA-256 | `5b5a347278ffb005cf20d5ab20e970a9b675a849f2e5fdf87bc300278da26080` |
+| 当前文件 SHA-256 | `95d2810d1e9034e740078a7486f719c3c5d7ed039bdc84a41bd93215f2909540` |
 
-可用发布清单或同目录的 `.sha256` 文件核对下载的 DLL。`2026.12.10.235` 修复 Emby `4.9.5.0` 上 STRM 原片截图和进度条预览图提取失败的问题。[插件发布清单](https://github.com/li-peifeng/AVdb-Only/blob/main/Avdb-Magic-Tools/plugin-manifest.json)
+可用发布清单或同目录的 `.sha256` 文件核对下载的 DLL。`2026.12.12.236` 修复 Emby Web 打开影片较多的标签时页面可能长时间卡住的问题。升级并重启 Emby 后，刷新已打开的网页即可生效。[插件发布清单](https://github.com/li-peifeng/AVdb-Only/blob/main/Avdb-Magic-Tools/plugin-manifest.json)
 
 插件 `2026.11.13.230` 新增管理员可用的 STRM 原片大小接口。当前 AVdb 资源库以 Emby 番号判断入库状态。插件 `2026.11.6.228` 新增“使用 NGi 刮削”，`2026.11.6.229` 修复异步提交结果为空及错误提示。[STRM 原片大小接口](#strm-原片大小接口) · [NGi 刮削联动](#ngi-刮削联动)
 

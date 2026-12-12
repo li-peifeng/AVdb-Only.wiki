@@ -1,6 +1,6 @@
 # Magic Tools 网页功能与权限
 
-本页适用于 Magic Tools `2026.12.10.235`。管理员在 Emby「控制台 → 插件 → Avdb Magic Tools」设置功能，保存后刷新对应用户的 Emby Web 页面。[安装和升级](Emby插件#安装升级与迁移)
+本页适用于 Magic Tools `2026.12.12.236`。管理员在 Emby「控制台 → 插件 → Avdb Magic Tools」设置功能，保存后刷新对应用户的 Emby Web 页面。[安装和升级](Emby插件#安装升级与迁移)
 
 ## 让指定用户看到内容
 
