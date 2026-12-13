@@ -169,7 +169,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 #### 同帖资源组
 
-从 **20261204-1739** 起，`include_resource_groups` 是可选布尔参数，默认 `false`。搜索时启用后，同一 Telegram 消息中同番号的 LTX 或 FT.A.V 资源可合为一个结果，`resource_links` 包含组内可用链接。复制磁力、批量下载或排除资源时启用该参数，指定的 `tid` 会扩展为其所在组的有效条目。排除接口只修改资源库状态。LTXJAV 同帖的有效链接也可成组返回。按组查看时，其中一条链接已有成功提交记录，该组即显示已下载。要逐条判断，可关闭分组查询。
+`include_resource_groups` 是可选布尔参数，默认 `false`。搜索时启用后，同一 Telegram 消息中同番号的 LTX 或 LTXJAV 资源可合为一个结果，`resource_links` 包含组内可用链接。复制磁力、批量下载或排除资源时启用该参数，指定的 `tid` 会扩展为其所在组的有效条目。排除接口只修改资源库状态。按组查看时，其中一条链接已有成功提交记录，该组即显示已下载。要逐条判断，可关闭分组查询。
 
 #### 后台批量下载任务
 
@@ -487,7 +487,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | POST | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id | LtxResourceReview | 修正番号并导出，或删除并排除 |
 | PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/auto-export` | `JWT` | path:channel_id | LtxAutoExport | 开关后续资源自动导出 |
 | PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/ltx-source` | `JWT` | path:channel_id | LtxAutoExport | 确认/关闭 Jasna LTX 来源；关闭时同时关闭自动导出 |
-| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/resource-source` | `JWT` | path:channel_id | ResourceSource | 确认 none / ltx / ftav / ltxjav 来源，单会话只选一个 |
+| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/resource-source` | `JWT` | path:channel_id | ResourceSource | 确认 none / ltx / ltxjav 来源，单会话只选一个 |
 | PATCH | `/api/v1/telegram-monitor/preferences` | `JWT` | - | MonitorPreferences | 独立保存通知及提取失败重试次数 |
 | POST | `/api/v1/telegram-monitor/login/cancel` | `JWT` | - | LoginRequest | 取消当前登录请求 |
 | POST | `/api/v1/telegram-monitor/login/qr` | `JWT` | - | AccountSettings | 开始扫码登录 |
@@ -1069,7 +1069,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `require_uncensored` | boolean | 否 | `false`（兼容旧客户端） |
 | `auto_complete_if_in_library` | boolean | 否 | `false`，开启后在配置的自动完成媒体库中检查入库状态。 |
 | `prefer_ltx` | boolean | 否 | `false`，合格候选中的 LTX 破解优先；`ltx_only` 时归一为 `false` |
-| `sites` | string[] | 否 | `["javdb","sehuatang","x1080x","ltx","ftav"]`；明确空数组表示不选任何站点 |
+| `sites` | string[] | 否 | `["javdb","sehuatang","x1080x","ltx","ltxjav"]`；明确空数组表示不选任何站点 |
 | `link_type` | `all \| magnet \| ed2k` | 否 | `all` |
 | `min_size_mb` | number，≥0 | 否 | `0` |
 | `max_size_mb` | number，≥0 | 否 | `0` |
@@ -1296,7 +1296,7 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 | `AccountSettings` | `api_id` 必填，1–2147483647；`api_hash` 默认空、最多 128 字符，首次保存需要有效 32 位十六进制 Hash；`phone` 可选，手机号登录时提供，5–64 字符，`+` 国际区号；`notify`、`bot_max_auto_retries` 可选，省略时保留已保存偏好；重试次数 0–20，默认 2 |
 | `MonitorPreferences` | `notify` 必填 boolean；`bot_max_auto_retries` 必填整数，0–20 |
 | `LoginRequest` | `request_id` 必填，1–128 字符，用于扫码状态或取消登录 |
-| `ResourceSource` | `site` 取 `none`、`ltx`、`ftav` 或 `ltxjav`。启用来源须传 `confirmed=true`。选择 `ltxjav` 会同时启用此会话的 LTXJAV 解析 |
+| `ResourceSource` | `site` 取 `none`、`ltx` 或 `ltxjav`。启用来源须传 `confirmed=true`。选择 `ltxjav` 会同时启用此会话的 LTXJAV 解析 |
 | `LogoutOptions` | `keep_resolutions=true`、`keep_forwards=true`、`keep_records=true`；均为严格 JSON boolean，分别保留取链、发布、处理记录及对应去重信息 |
 | `MonitorSwitch` | `enabled` 必填 boolean |
 | `LoginCode` | `request_id` 必填，1–128 字符，来自验证码或扫码请求；`code` 默认空、最多 32 字符；`password` 默认空、最多 256 字符；两步验证时按响应继续提交同一 request_id |
@@ -1332,9 +1332,9 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 
 ### LTX 资源包与排除
 
-LTX 和 FT.A.V 可使用在线增量包。LTXJAV 可单独手动导入、导出与清理，订阅站点和四站点在线发布范围维持各自的选项。
+LTX 和 LTXJAV 分别提供全量包和最近 30 天包。常规自动更新可选 `sehuatang`、`x1080x`、`ltxjav`。LTX 保留独立的自动更新周期。
 
-`GET /api/v1/database/articles/export` 的 `scope`、资源库在线更新与清理的站点参数支持 `ltx`、`ftav`，最近 30 天更新范围包括对应站点。`DELETE /api/v1/articles/{tid}/curated` 接受 LTX、FTAV 和 LTXJAV 资源，原 `/{tid}/ltx` 为兼容入口，成功返回 `data.tid` 与 `data.rejected=true`；它不删除媒体文件。全量/最近 30 天包携带排除标记，导入旧包不能解除本地已保存的排除状态。
+`GET /api/v1/database/articles/export` 的 `scope`、资源库在线更新与清理的站点参数支持 `ltx`、`ltxjav`，最近 30 天更新范围包括对应站点。`DELETE /api/v1/articles/{tid}/curated` 接受 LTX 和 LTXJAV 资源，原 `/{tid}/ltx` 为兼容入口，成功返回 `data.tid` 与 `data.rejected=true`；它不删除媒体文件。全量/最近 30 天包携带排除标记，导入旧包不能解除本地已保存的排除状态。
 
 手动导出 LTXJAV 使用 `GET /api/v1/database/articles/export?scope=ltxjav`。导入使用 `POST /api/v1/articles/import/excel?scope=ltxjav`，文件放在 `file` 表单字段。此范围会检查包内网站和版块是否都是 LTXJAV。清理该站点使用 `DELETE /api/v1/database/articles/website/ltxjav`。[LTXJAV 会话](TG监控#ltxjav-会话)
 
@@ -1342,9 +1342,9 @@ LTX 和 FT.A.V 可使用在线增量包。LTXJAV 可单独手动导入、导出�
 
 `POST /api/v1/download-log/{log_id}/retry` 无请求体、需要 JWT。只接受 `failed` 记录；按保存的原始链接、下载器及目录重提并更新原记录。成功返回 `submitted`，明确拒绝为 `failed`，连接异常为 `uncertain`，响应含 `id/status/status_label`；`uncertain` 不可直接重试。历史链接无法可靠恢复或缺少目标时返回业务错误。
 
-发布的 `scope` 可选 `all/library/enabled/ltx/sehuatang/x1080x/ftav`，默认 `library` 保留兼容调用；当前网页总按钮显式传 `enabled`，只为保存参与的色花堂/X1080X 导出或发布全量包。其他范围默认发布最近 30 天包：`all` 为四站点，`library` 为除 LTX 外的站点，单站点为对应范围。导出只写本地发布包，发布会重新导出并上传 GitHub Release；已有其他包保留。
+发布的 `scope` 可选 `all/library/enabled/ltx/sehuatang/x1080x/ltxjav`，默认 `library` 保留兼容调用；当前网页总按钮显式传 `enabled`，只为已保存参与全量发布的站点导出或发布全量包。其他范围默认发布最近 30 天包：`all` 为四站点，`library` 为除 LTX 外的站点，单站点为对应范围。导出只写本地发布包，发布会重新导出并上传 GitHub Release；已有其他包保留。
 
-`GET .../release/schedule` 用重复查询参数传多个时间，如 `?times=04:00&times=16:00`，返回服务器时间、调度时区和每项 `next_run_at`；只计算时间，不保存计划。`GET .../release/schedule/{website}` 仅允许 `ltx/ftav`，读取已保存周期的倒计时。实际保存配置见 [数据库](设置-数据库#资源库发布)。
+`GET .../release/schedule` 用重复查询参数传多个时间，如 `?times=04:00&times=16:00`，返回服务器时间、调度时区和每项 `next_run_at`；只计算时间，不保存计划。`GET .../release/schedule/{website}` 仅允许 `ltx/ltxjav`，读取已保存周期的倒计时。实际保存配置见 [数据库](设置-数据库#资源库发布)。
 
 ### 自定义演员映射
 
