@@ -1,6 +1,6 @@
 # API 接口
 
-> 接口目录已按公开版本 **20261211-2317** 核对，共 358 个 HTTP 方法与路径组合，另有 6 个图片 `HEAD` 接口。部署实例的参数可在 `/openapi.json` 查询。[公开发布说明](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261211-2317)
+> 接口目录已按公开版本 **20261214-0056** 核对，共 359 个 HTTP 方法与路径组合，另有 6 个图片 `HEAD` 接口。部署实例的参数可在 `/openapi.json` 查询。[公开发布说明](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261214-0056)
 >
 > 要查看访问令牌允许调用的接口，打开侧边栏「访问令牌 → 目前开放接口」。本页同时列出网页登录和服务回调使用的接口。[访问令牌](访问令牌) · [Magic Tools 的 Emby 接口](Magic-Tools-接口参考)
 
@@ -132,7 +132,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
 | DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
 
-### 资源与下载（26 条）
+### 资源与下载（27 条）
 
 | 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
 | --- | --- | --- | --- | --- |
@@ -142,6 +142,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | GET | `/api/v1/articles/download/batch/tasks` | `API Key/JWT` | - | - |
 | GET | `/api/v1/articles/download/manul` | `API Key/JWT` | query:tid*<br>query:downloader*<br>query:save_path* | - |
 | GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids*<br>query:downloader*<br>query:save_path*<br>query:include_resource_groups=false | - |
+| POST | `/api/v1/articles/download/link` | `JWT` | - | ArticleLinkDownload<br><small>tid, link, downloader, save_path</small> |
 | POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
 | POST | `/api/v1/articles/import/excel` | `JWT` | query:scope | 资源文件上传表单<br><small>file</small> |
 | POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids, include_resource_groups=false</small> |
@@ -165,11 +166,24 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 取 R18 主图时，沿用 `r18-gallery` 返回的图片 URL。直接调用 `r18-gallery/image` 时，封面传 `kind=thumb`，海报传 `kind=poster`。默认值 `gallery` 不提供主图，会返回 404。
 
-`r18-gallery` 提供本地 R18.DEV 主图；`r18-gallery/still` 校验并代理当前番号的 R18 剧照。`javdb-gallery` 虽保留兼容名称，现在优先返回有效 R18 剧照，没有时才按已启用的 JavDB 剧照兜底开关获取 `preview_images`，R18 分支带有 `source: "r18"`，JavDB 兜底响应保留 `images/total/skipped/reason`，不能假设一定含 `source`。`{tid}/images` 返回首阶段图片，`{tid}/javdb-images` 负责第二阶段补齐，同样优先 R18。`{tid}/cover` 依次尝试 R18、原图和 JavDB 候选，全部失败才返回 404；旧 `{tid}/image` 封面请求会转入同一流程。LTXJAV 使用频道原图，其 `{tid}/javdb-images` 返回 `skipped=true` 和 `reason=ltxjav_source_images`。图片接口另保留 6 条配套 `HEAD` 路由。图片候选需符合当前番号和允许的来源；R18 候选还校验图片内容与 30 KiB 下限，JavDB 剧照代理不采用该字节门槛。JavDB 登录失效时停止其图片兜底，重新保存有效登录后恢复。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
+`r18-gallery` 提供本地 R18.DEV 主图；`r18-gallery/still` 校验并代理当前番号的 R18 剧照。`javdb-gallery` 虽保留兼容名称，现在优先返回有效 R18 剧照，没有时才按已启用的 JavDB 剧照兜底开关获取 `preview_images`，R18 分支带有 `source: "r18"`，JavDB 兜底响应保留 `images/total/skipped/reason`，不能假设一定含 `source`。`{tid}/images` 返回首阶段图片，`{tid}/javdb-images` 负责第二阶段补齐，同样优先 R18。`{tid}/cover` 依次尝试 R18、原图和 JavDB 候选，全部失败才返回 404；旧 `{tid}/image` 封面请求会转入同一流程。LTXJAV 的封面优先使用同号资源或 JavDB，可回退到频道原帖首图。其 `{tid}/javdb-images` 返回 `skipped=true` 和 `reason=ltxjav_source_images`。图片接口另保留 6 条配套 `HEAD` 路由。图片候选需符合当前番号和允许的来源；R18 候选还校验图片内容与 30 KiB 下限，JavDB 剧照代理不采用该字节门槛。JavDB 登录失效时停止其图片兜底，重新保存有效登录后恢复。`javdb-rating` 返回指定番号精确匹配到的 JavDB 原始 5 分制评分和非敏感原因，不会直接写入 Emby；在线评分和 Emby 查询共用有效期 10 天的持久缓存，响应带有 `cached`、`cached_at` 和 `expires_at` 缓存信息。
 
 #### 同帖资源组
 
 `include_resource_groups` 是可选布尔参数，默认 `false`。搜索时启用后，同一 Telegram 消息中同番号的 LTX 或 LTXJAV 资源可合为一个结果，`resource_links` 包含组内可用链接。复制磁力、批量下载或排除资源时启用该参数，指定的 `tid` 会扩展为其所在组的有效条目。排除接口只修改资源库状态。按组查看时，其中一条链接已有成功提交记录，该组即显示已下载。要逐条判断，可关闭分组查询。
+
+#### 从同帖多链接中下载一条
+
+用登录取得的 JWT 调用 `POST /api/v1/articles/download/link`，发送 JSON 对象。四个字段均必填。
+
+| 字段 | 填法 |
+| --- | --- |
+| `tid` | 正整数，使用资源搜索返回的条目 ID。 |
+| `link` | 从该组的 `resource_links` 中选取一条完整原始链接。 |
+| `downloader` | 指定下载器，或传 `auto` 按下载规则选择。 |
+| `save_path` | 指定下载路径。自动模式仍须传非空字符串，实际路径以规则为准。 |
+
+服务器会校验链接是否仍属于该条目或同组有效资源。提示「链接已变更或已排除」时重新搜索再选择。若要提交整组，使用下方批量接口并传 `include_resource_groups=true`。[资源卡操作](资源库#同帖多链接)
 
 #### 后台批量下载任务
 

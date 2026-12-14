@@ -69,6 +69,8 @@ Docker 中通常对应宿主机映射的 `config/plugins`。插件 DLL 不需要
 
 ### NGi 刮削联动
 
+这里提交的是 Emby 中已有视频的文件路径，请填写 NGi 的 **Emby / Magic Tools 联动密钥**。外部应用如果只有番号，想直接取得资料和图片，可用另一把专用密钥调用 [NGi 番号刮削 API（PRO）](https://github.com/li-peifeng/NGi/wiki/番号刮削API)。
+
 需要已支持 Emby 联动 API 的 NGi，以及 Magic Tools `2026.11.6.229` 或更新版：
 
 1. 打开 NGi 的 **设置 → 连接 → Emby → Emby / Magic Tools 联动**，选择刮削模式，逐行填写 NGi 可见的媒体目录。原地整理以外的模式还要填写对应的整理目录。点击 **启用并生成 API 密钥**，复制本次显示的密钥。
