@@ -1,23 +1,28 @@
 # API 接口
 
-> 接口目录已按公开版本 **20261214-0056** 核对，共 359 个 HTTP 方法与路径组合，另有 6 个图片 `HEAD` 接口。部署实例的参数可在 `/openapi.json` 查询。[公开发布说明](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261214-0056)
->
-> 要查看访问令牌允许调用的接口，打开侧边栏「访问令牌 → 目前开放接口」。本页同时列出网页登录和服务回调使用的接口。[访问令牌](访问令牌) · [Magic Tools 的 Emby 接口](Magic-Tools-接口参考)
+本页适用于 [Avdb 20261217-0921](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261217-0921)，共注册 **366 组 HTTP 方法与路径**，其中 359 组常规接口、6 组图片 `HEAD` 接口，另有 1 组已停用的兼容入口 `cleanup-zero`。每行列出鉴权、参数、请求体、用途及结果。点击请求体名称可查看字段，查找路径时保留末尾的 `/`。
+
+> 本版需先更新到 `20261217-0921` 或更高版本的 Docker 镜像。详见[镜像自更新](镜像自更新)。Emby 插件的接口由 Emby 提供，单独列在 [Magic Tools 接口参考](Magic-Tools-接口参考)。
 
 ## 快速入口
 
-- FastAPI 文档：`/docs`
-- OpenAPI JSON：`/openapi.json`
-- ReDoc：`/redoc`
-- 动态查看可使用 Avdb 访问令牌调用的接口：`GET /api/v1/tokens/open-apis`（该接口本身需要 JWT）
+| 我想做什么 | 先看这里 |
+| --- | --- |
+| 让程序读取本地资料 | [创建访问令牌](访问令牌) · [按番号查本地资源](#按番号查本地资源) · [分页同步演员映射](访问令牌#演员映射表接口) |
+| 使用网页登录权限 | [登录取得 JWT](#登录取得-jwt) · [筛选资源](#资源搜索) · [运行日志流](#运行日志流) |
+| 下载或跟踪任务 | [同帖选一条](#从同帖多链接中下载一条) · [批量下载](#后台批量下载任务) · [下载记录重提](#下载记录重提与资源发布范围) |
+| 对接上游服务 | [JavDB 账号](#javdbloginpayload) · [搜索与订阅](#javdb-搜索与订阅) · [JavDB 正片播放](#javdb-正片播放) · [Emby 播放](#emby-播放) · [回调](#回调鉴权) |
+| 按模块查接口 | [全部接口](#接口目录) · [请求体模型](#请求体模型速查) · [上传文件](#文件上传) · [返回值与错误](#通用响应与错误) |
 
-`/openapi.json` 是当前应用自动生成的接口描述；`GET /api/v1/emby/link` 使用 `include_in_schema=False`，因此只在本页的完整目录中列出。
+在自己的 Avdb 地址后加 `/docs` 打开交互文档，`/redoc` 打开阅读版，`/openapi.json` 获取机器可读描述。`/docs/oauth2-redirect` 供交互文档处理授权回跳。四个地址都支持 `GET` 和 `HEAD`，不计入上面的 `/api/` 业务接口数。`GET /api/v1/emby/link` 可用，但不会出现在 OpenAPI 中。
+
+侧边栏「访问令牌 → 目前开放接口」通过 `GET /api/v1/tokens/open-apis` 读取 **177 项**，其中 173 项接受访问令牌或 JWT，4 项仅接受访问令牌。查询目录本身需 JWT。目录仍会列出已停用的 `cleanup-zero`。该列表省略 `HEAD` 和在处理请求时单独校验凭据的接口，播放与回调请按下表调用。
 
 ## 调用约定
 
 ### 基础地址
 
-以下示例中的 `AVDB_BASE_URL` 是 Avdb 对外可访问的地址，例如 `https://avdb.example.com` 或 `http://192.168.1.20:8000`。如果反向代理使用了路径前缀，需要把路径前缀包含在基础地址中。
+示例中的 `AVDB_BASE_URL` 是 Avdb 服务地址，例如 `https://avdb.example.com`。反向代理配置了路径前缀时要带上前缀，末尾不加 `/`。示例用环境变量传入地址、账号密码和令牌，按需要设置 `AVDB_BASE_URL`、`AVDB_USERNAME`、`AVDB_PASSWORD`、`AVDB_JWT` 或 `AVDB_API_TOKEN`。
 
 ### 鉴权标记
 
@@ -26,10 +31,11 @@
 | `API Key/JWT` | `X-API-Key: YOUR_API_TOKEN` 或 `Authorization: Bearer YOUR_JWT` | 当前路由接受 Avdb 访问令牌或登录 JWT。优先使用 Header，不要把令牌放在 URL。 |
 | `API Key` | `X-API-Key: YOUR_API_TOKEN` | 只接受访问令牌；普通演员映射读取及自定义演员映射读写接口使用此模式。 |
 | `JWT` | `Authorization: Bearer YOUR_JWT` | 必须先登录取得 JWT；不能只发送 `X-API-Key`。 |
-| `Webhook` | 由对应服务验证回调 | Emby 和 Telegram 分别使用各自的回调设置。见本页[回调鉴权](#webhook)。 |
-| `公开` | 不要求 Avdb 鉴权 | 路由本身没有 Avdb 鉴权依赖；反向代理、网络边界或 Webhook 自身仍可能有额外保护。 |
+| `Webhook` | 由对应服务验证回调 | Emby 和 Telegram 分别使用各自的回调设置。见本页[回调鉴权](#回调鉴权)。 |
+| `播放会话` | 使用 [Emby 播放](#emby-播放) 返回的 URL | 直传视频可以用 `sid` 或 Avdb 令牌、JWT。HLS 分片必须用清单内的 `sid`、`asset`。 |
+| `公开` | 无需 Avdb 访问令牌或登录 JWT | 登录、重置、扫码等操作仍须提供对应的凭据、口令或临时会话。 |
 
-`API Key/JWT` 当前也兼容 `?api_key=`、`?access_token=` 等查询参数，但 URL 会进入代理、浏览器和访问日志，外部程序应使用 Header。
+`API Key/JWT` 也兼容 `api_key`、`access_token` 查询参数和 `jwt_token` Cookie。请求地址可能出现在浏览器历史和代理日志中，建议只用一种鉴权方式，优先使用请求头。涉及账号初始化、修改或重置的接口会从查询参数接收敏感内容，务必使用可信的 HTTPS 连接并避免记录完整地址。
 
 访问令牌不是 Emby API Key。AVDB 服务端使用自己的配置访问 Emby、TMDB、Gfriends 或 Jalbum；外部程序不要发送这些上游凭证。
 
@@ -37,31 +43,29 @@
 
 ### 登录取得 JWT
 
-登录接口使用 `application/x-www-form-urlencoded`，不是 JSON：
+登录时将账号密码按 `application/x-www-form-urlencoded` 表单提交。
 
 ~~~bash
-curl -X POST "$AVDB_BASE_URL/api/v1/users/login" \
-  -H 'Content-Type: application/x-www-form-urlencoded' \
-  --data-urlencode 'username=YOUR_USERNAME' \
-  --data-urlencode 'password=YOUR_PASSWORD'
+curl -fsS "$AVDB_BASE_URL/api/v1/users/login" \
+  --data-urlencode "username=$AVDB_USERNAME" \
+  --data-urlencode "password=$AVDB_PASSWORD"
 ~~~
 
-成功响应中的 `data.access_token` 用于：
+取得 `data.access_token` 后将它保存为 `AVDB_JWT`，在需要 JWT 的请求中发送以下请求头。
 
 ~~~http
 Authorization: Bearer YOUR_JWT
 ~~~
 
-如果账号开启两步验证，先使用登录返回的 `data.otp_token` 调用 `POST /api/v1/users/login/2fa`，表单字段为 `otp_token`、`otp_code`，也可以提供 `recovery_code`。
+若 `data.requires_2fa=true`，请在 15 分钟内将 `data.otp_token` 作为 `otp_token` 提交给 `POST /api/v1/users/login/2fa`，同一表单还需提供 `otp_code` 或 `recovery_code`。使用第二次返回的 `data.access_token`。
 
 ### API Key 调用示例
 
-在 Avdb 的 侧边栏的「访问令牌」 创建令牌后，可以直接调用演员头像搜索：
+在侧边栏「访问令牌」创建令牌后，可先从本地读取统计信息，验证连接和鉴权。
 
 ~~~bash
-curl -G "$AVDB_BASE_URL/api/v1/actors/gfriends/images" \
-  -H 'X-API-Key: YOUR_AVDB_API_TOKEN' \
-  --data-urlencode 'name=演员名称'
+curl -fsS "$AVDB_BASE_URL/api/v1/stats" \
+  -H "X-API-Key: $AVDB_API_TOKEN"
 ~~~
 
 ### R18 数据库调用
@@ -72,7 +76,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 ### 通用响应与错误
 
-多数业务接口返回：
+先检查 HTTP 状态码。对于以下格式的 JSON，还要检查业务状态 `code`。`0` 代表成功，非零时读取 `message`，即便 HTTP 为 200 也可能操作失败。
 
 ~~~json
 {
@@ -82,87 +86,101 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 }
 ~~~
 
-图片、文件、HLS、SSE、302 重定向和部分 Webhook 会直接返回文件、流、重定向或自定义 JSON，不一定带 `code/message/data`。常见 HTTP 状态包括：`401` 鉴权失败、`403` 禁止操作、`404` 资源不存在、`422` 参数或请求体校验失败、`503` 上游 Emby/服务不可用。
+- `/api/v1/stats` 直接返回 `version`、`total`、`tables`、`history` 等字段。`/api/webhook/emby-count` 直接返回 `count`。部分 Emby 操作和回调用 `msg` 表示结果。
+- 资源和下载记录的分页响应看 `data.items`、`page`、`pageSize`、`total`、`hasMore`。演员映射和订阅分页使用 `page_size` 与 `has_next`，字段名不能混用。
+- 图片、文件、HLS 和 SSE 按 `Content-Type` 读取。遇到 302 或 307，检查 `Location` 的目标主机，跨域时不要转发 Avdb 凭据。
+- 非 2xx 响应优先查看 `detail`。401 检查凭据、上游会话或播放链接，403 检查操作权限，404 检查资源是否存在或已过期，422 核对字段、类型、范围和必填请求头，502 或 503 检查上游连接。写入或下载超时时先核对状态，避免重复提交。
 
 ### 请求体格式
 
-- Pydantic 请求模型默认使用 `application/json`。
-- 登录、两步验证和 Passkey 接口使用 `application/x-www-form-urlencoded`。
+- 默认使用 `application/json`，包括 JavDB 账号登录和 Telegram 监控。
+- Avdb 用户登录、两步验证和 Passkey 表单使用 `application/x-www-form-urlencoded`。
 - 文件上传接口使用 `multipart/form-data`。
 - 演员本地头像上传还接受原始 `image/*` 或 `application/octet-stream` 请求体，单文件最大 20 MB。
 - 目录分别列出路径参数和查询参数。路径参数都必填，查询参数名后的 `*` 表示必填。
 
 ## 接口目录
 
-下表按当前 FastAPI 路由声明与注册关系核对，包含未加入 OpenAPI 的导航路由。`Path/Query` 中的 `path:` 是路径参数，`query:` 是查询参数；等号后是当前默认值，未写默认值表示空字符串、空值或由服务逻辑处理。
+| 模块 | 接口分类 |
+| --- | --- |
+| 账号与检索 | [用户与登录](#用户与登录22-条) · [访问令牌](#访问令牌4-条) · [资源与下载](#资源与下载27-条) |
+| 媒体与配置 | [Emby 媒体与播放](#emby-媒体与播放19-条) · [演员](#演员33-条) · [配置与运行状态](#配置与运行状态33-条) |
+| 同步与订阅 | [数据库与同步](#数据库与同步31-条) · [JavDB 在线资源与订阅](#javdb-在线资源与订阅107-条) · [TG 监控](#tg-监控32-条) |
+| 数据库与计划 | [R18 数据库与 OTA](#r18-数据库与-ota9-条) · [任务计划](#任务计划11-条) · [下载规则](#下载规则4-条) |
+| 记录与图片 | [下载记录](#下载记录4-条) · [统计](#统计1-条) · [图片代理](#图片代理9-条) |
+| 导航与回调 | [Emby 导航](#emby-导航1-条) · [Webhook](#webhook13-条) · [图片响应头](#图片响应头) |
+
+`path:` 表示替换路径中的 `{占位符}`，`query:` 表示 URL 查询参数，`*` 表示必填，等号后为默认值。未注明类型的参数按文本传入。没有默认值的可选项可以省略。请求体列为 `-` 时无需发送请求体。
+
+> **部分 GET 会执行操作。** 请勿让预览器或爬虫自动打开下载、任务运行或停止、生成重置口令及发起扫码等地址。清空、导入、删除、发布和批量写入前，请确认目标并备份。
 
 ### 用户与登录（22 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/users/` | `JWT` | - | - |
-| POST | `/api/v1/users/` | `公开` | query:username*<br>query:password* | - |
-| PUT | `/api/v1/users/` | `JWT` | query:username<br>query:current_password<br>query:new_password<br>query:two_factor_enabled<br>query:two_factor_secret<br>query:two_factor_code | - |
-| POST | `/api/v1/users/2fa/disable/admin` | `公开` | - | 管理员关闭两步验证表单<br><small>username, admin_token</small> |
-| POST | `/api/v1/users/2fa/disable/passkey/begin` | `JWT` | - | - |
-| POST | `/api/v1/users/2fa/disable/passkey/finish` | `JWT` | - | Passkey 关闭两步验证表单<br><small>state_token, credential</small> |
-| POST | `/api/v1/users/2fa/recovery-codes/regen` | `JWT` | - | 恢复码表单<br><small>password</small> |
-| POST | `/api/v1/users/2fa/setup` | `JWT` | - | 两步验证设置表单<br><small>password, reset_existing</small> |
-| GET | `/api/v1/users/avatar` | `公开` | - | - |
-| POST | `/api/v1/users/avatar` | `JWT` | - | 用户头像上传表单<br><small>avatar</small> |
-| GET | `/api/v1/users/initialized` | `公开` | - | - |
-| POST | `/api/v1/users/login` | `公开` | - | 登录表单<br><small>username, password</small> |
-| POST | `/api/v1/users/login/2fa` | `公开` | - | 二次验证表单<br><small>otp_token, otp_code, recovery_code</small> |
-| POST | `/api/v1/users/login/passkey/available` | `公开` | - | Passkey 可用性表单<br><small>username</small> |
-| POST | `/api/v1/users/login/passkey/begin` | `公开` | - | Passkey 登录开始表单<br><small>username</small> |
-| POST | `/api/v1/users/login/passkey/finish` | `公开` | - | Passkey 登录完成表单<br><small>state_token, credential</small> |
-| GET | `/api/v1/users/passkeys` | `JWT` | - | - |
-| POST | `/api/v1/users/passkeys/register/begin` | `JWT` | - | Passkey 注册开始表单<br><small>password</small> |
-| POST | `/api/v1/users/passkeys/register/finish` | `JWT` | - | Passkey 注册完成表单<br><small>state_token, credential, name</small> |
-| DELETE | `/api/v1/users/passkeys/{credential_id}` | `JWT` | path:credential_id | - |
-| DELETE | `/api/v1/users/reset` | `公开` | query:token* | - |
-| GET | `/api/v1/users/reset-token` | `公开` | - | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/users/` | `JWT` | - | - | 读取当前用户名、头像与两步验证状态 |
+| POST | `/api/v1/users/` | `公开` | query:username*<br>query:password* | - | 首次创建账号。已初始化时返回 403 |
+| PUT | `/api/v1/users/` | `JWT` | query:username<br>query:current_password<br>query:new_password<br>query:two_factor_enabled（布尔）<br>query:two_factor_secret<br>query:two_factor_code | - | 修改账号、密码或两步验证设置 |
+| POST | `/api/v1/users/2fa/disable/admin` | `公开` | - | [管理员关闭两步验证表单](#管理员关闭两步验证表单body_disable_2fa_by_admin_api_v1_users_2fa_disable_admin_post) | 在服务所在主机上用管理员恢复口令关闭两步验证 |
+| POST | `/api/v1/users/2fa/disable/passkey/begin` | `JWT` | - | - | 创建用于关闭两步验证的通行密钥挑战 |
+| POST | `/api/v1/users/2fa/disable/passkey/finish` | `JWT` | - | [Passkey 关闭两步验证表单](#passkey-关闭两步验证表单body_disable_2fa_by_passkey_finish_api_v1_users_2fa_disable_passkey_finish_post) | 验证当前账号的通行密钥并关闭两步验证 |
+| POST | `/api/v1/users/2fa/recovery-codes/regen` | `JWT` | - | [恢复码表单](#恢复码表单body_regenerate_2fa_recovery_codes_api_v1_users_2fa_recovery_codes_regen_post) | 校验密码并重新生成恢复码，旧码失效 |
+| POST | `/api/v1/users/2fa/setup` | `JWT` | - | [两步验证设置表单](#两步验证设置表单body_setup_2fa_api_v1_users_2fa_setup_post) | 获取两步验证绑定资料，按需重新生成密钥 |
+| GET | `/api/v1/users/avatar` | `公开` | - | - | 读取头像图片，未设置时返回 404 |
+| POST | `/api/v1/users/avatar` | `JWT` | - | [用户头像上传表单](#文件上传) | 上传并替换登录头像 |
+| GET | `/api/v1/users/initialized` | `公开` | - | - | 用 `data.initialized` 判断是否已有账号 |
+| POST | `/api/v1/users/login` | `公开` | - | [登录表单](#登录表单body_login_api_v1_users_login_post) | 密码登录，返回 JWT 或两步验证所需的临时口令 |
+| POST | `/api/v1/users/login/2fa` | `公开` | - | [二次验证表单](#二次验证表单body_login_2fa_api_v1_users_login_2fa_post) | 验证动态码或恢复码，成功后返回 JWT |
+| POST | `/api/v1/users/login/passkey/available` | `公开` | - | [Passkey 可用性表单](#passkey-可用性表单body_login_passkey_available_api_v1_users_login_passkey_available_post)（可省略） | 查询账号能否使用通行密钥登录 |
+| POST | `/api/v1/users/login/passkey/begin` | `公开` | - | [Passkey 登录开始表单](#passkey-登录开始表单body_login_passkey_begin_api_v1_users_login_passkey_begin_post)（可省略） | 获取登录挑战与 `state_token` |
+| POST | `/api/v1/users/login/passkey/finish` | `公开` | - | [Passkey 登录完成表单](#passkey-登录完成表单body_login_passkey_finish_api_v1_users_login_passkey_finish_post) | 提交浏览器生成的凭据和挑战状态，返回 JWT |
+| GET | `/api/v1/users/passkeys` | `JWT` | - | - | 列出已注册的通行密钥 |
+| POST | `/api/v1/users/passkeys/register/begin` | `JWT` | - | [Passkey 注册开始表单](#passkey-注册开始表单body_register_passkey_begin_api_v1_users_passkeys_register_begin_post) | 核验密码并返回注册挑战 |
+| POST | `/api/v1/users/passkeys/register/finish` | `JWT` | - | [Passkey 注册完成表单](#passkey-注册完成表单body_register_passkey_finish_api_v1_users_passkeys_register_finish_post) | 保存新通行密钥与显示名称 |
+| DELETE | `/api/v1/users/passkeys/{credential_id}` | `JWT` | path:credential_id | - | 移除指定的通行密钥 |
+| DELETE | `/api/v1/users/reset` | `公开` | query:token* | - | 使用重置口令清除登录账号，之后需要重新创建 |
+| GET | `/api/v1/users/reset-token` | `公开` | - | - | 生成有效期为 1 小时的重置口令，仅写入服务端日志 |
 
 ### 访问令牌（4 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/tokens/` | `JWT` | - | - |
-| POST | `/api/v1/tokens/` | `JWT` | query:key* | - |
-| GET | `/api/v1/tokens/open-apis` | `JWT` | - | - |
-| DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/tokens/` | `JWT` | - | - | 列出令牌及其值，`data` 含敏感信息 |
+| POST | `/api/v1/tokens/` | `JWT` | query:key* | - | 按用途名称 `key` 创建令牌，成功后重新读取列表获取令牌值 |
+| GET | `/api/v1/tokens/open-apis` | `JWT` | - | - | 返回令牌页面的接口目录及查询参数摘要 |
+| DELETE | `/api/v1/tokens/{token_id}` | `JWT` | path:token_id（整数） | - | 撤销指定 ID 的访问令牌 |
 
 ### 资源与下载（27 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/articles/categories` | `JWT` | - | - |
-| GET | `/api/v1/articles/download` | `JWT` | query:tid* | - |
-| GET | `/api/v1/articles/download/batch` | `JWT` | query:tids*<br>query:include_resource_groups=false | - |
-| GET | `/api/v1/articles/download/batch/tasks` | `API Key/JWT` | - | - |
-| GET | `/api/v1/articles/download/manul` | `API Key/JWT` | query:tid*<br>query:downloader*<br>query:save_path* | - |
-| GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids*<br>query:downloader*<br>query:save_path*<br>query:include_resource_groups=false | - |
-| POST | `/api/v1/articles/download/link` | `JWT` | - | ArticleLinkDownload<br><small>tid, link, downloader, save_path</small> |
-| POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | RawManualDownloadPayload<br><small>magnet, downloader, save_path；可选影片/资源详情</small> |
-| POST | `/api/v1/articles/import/excel` | `JWT` | query:scope | 资源文件上传表单<br><small>file</small> |
-| POST | `/api/v1/articles/magnets` | `JWT` | - | MagnetBatchQuery<br><small>tids, include_resource_groups=false</small> |
-| POST | `/api/v1/articles/search` | `JWT` | - | ArticleQuery<br><small>page, page_size, keyword, website, section, category, in_stock, emby_in_library, emby_library_id, include_r18_high_res_cover, date_range, number, search_mode, include_resource_groups=false</small> |
-| POST | `/api/v1/articles/library-status` | `JWT` | - | ArticleLibraryStatusQuery<br><small>numbers（最多 100 个）</small> |
-| GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword 或 query:num（按番号查询） | - |
-| GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number*<br>query:existing_stills=0<br>query:include_primary=false<br>query:high_resolution=false | - |
-| GET | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:kind=gallery<br>query:position=0<br>query:high_resolution=false | - |
-| GET | `/api/v1/articles/r18-gallery/still` | `API Key/JWT` | query:number*<br>query:source_url* | - |
-| GET | `/api/v1/articles/javdb-gallery` | `API Key/JWT` | query:number*<br>query:existing_stills=0<br>query:force=false | - |
-| GET | `/api/v1/articles/javdb-rating` | `API Key/JWT` | query:number* | - |
-| GET | `/api/v1/articles/javdb-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:position=0 | - |
-| POST | `/api/v1/articles/r18-image-cache/clear` | `API Key/JWT` | - | - |
-| GET | `/api/v1/articles/r18-image-cache/stats` | `API Key/JWT` | - | - |
-| GET | `/api/v1/articles/{tid}/cover` | `API Key/JWT` | path:tid | - |
-| GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid<br>query:source_url*<br>query:role=preview<br>query:position=0 | - |
-| GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid | - |
-| GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid | - |
-| DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid<br>query:include_resource_groups=false | - |
-| DELETE | `/api/v1/articles/{tid}/curated` | `JWT` | path:tid<br>query:include_resource_groups=false | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/articles/categories` | `JWT` | - | - | 列出资源分类 |
+| GET | `/api/v1/articles/download` | `JWT` | query:tid*（整数） | - | 按下载规则提交指定资源 |
+| GET | `/api/v1/articles/download/batch` | `JWT` | query:tids*<br>query:include_resource_groups=false（布尔） | - | 按规则提交一批资源，返回[后台任务](#后台批量下载任务) |
+| GET | `/api/v1/articles/download/batch/tasks` | `API Key/JWT` | - | - | 列出当前调用者发起的批次及每批的处理结果 |
+| GET | `/api/v1/articles/download/manul` | `API Key/JWT` | query:tid*（整数）<br>query:downloader*<br>query:save_path* | - | 用指定下载器和目录提交一条资源 |
+| GET | `/api/v1/articles/download/manul/batch` | `API Key/JWT` | query:tids*<br>query:downloader*<br>query:save_path*<br>query:include_resource_groups=false（布尔） | - | 用指定下载器和目录批量提交，返回[后台任务](#后台批量下载任务) |
+| POST | `/api/v1/articles/download/link` | `JWT` | - | [ArticleLinkDownload](#从同帖多链接中下载一条) | 只提交同组中选定的一条有效链接 |
+| POST | `/api/v1/articles/download/raw/manul` | `API Key/JWT` | - | [RawManualDownloadPayload](#rawmanualdownloadpayloadrawmanualdownloadpayload) | 向指定下载器推送磁力或 ED2K 链接 |
+| POST | `/api/v1/articles/import/excel` | `JWT` | query:scope（ltxjav） | [资源文件上传表单](#文件上传) | 从表格或 ZIP 包导入资源，按 `scope` 核对范围 |
+| POST | `/api/v1/articles/magnets` | `JWT` | - | [MagnetBatchQuery](#magnetbatchquerymagnetbatchquery) | 按 ID 数组批量读取资源链接，可展开同组链接 |
+| POST | `/api/v1/articles/search` | `JWT` | - | [ArticleQuery](#articlequeryarticlequery) | 按番号、关键词或状态检索本地资源，返回分页结果 |
+| POST | `/api/v1/articles/library-status` | `JWT` | - | [ArticleLibraryStatusQuery](#articlelibrarystatusqueryarticlelibrarystatusquery) | 批量读取入库情况、资源链接数量与本地字幕匹配结果 |
+| GET | `/api/v1/articles/torrents` | `API Key/JWT` | query:keyword<br>query:num（二选一） | - | 按番号或关键词列出本地资源，返回 `data[]`，详见[查询示例](#按番号查本地资源) |
+| GET | `/api/v1/articles/r18-gallery` | `API Key/JWT` | query:number*<br>query:existing_stills=0（整数）<br>query:include_primary=false（布尔）<br>query:high_resolution=false（布尔） | - | 获取 R18 图片资料，`include_primary=true` 时可返回 `thumb` 与 `poster` |
+| GET | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:kind=gallery<br>query:position=0（整数）<br>query:high_resolution=false（布尔） | - | 读取指定 R18 封面或海报图片 |
+| GET | `/api/v1/articles/r18-gallery/still` | `API Key/JWT` | query:number*<br>query:source_url* | - | 读取对应番号的 R18 剧照图片 |
+| GET | `/api/v1/articles/javdb-gallery` | `API Key/JWT` | query:number*<br>query:existing_stills=0（整数）<br>query:force=false（布尔） | - | 查询 JavDB 剧照，检查 `images`、`skipped` 和 `reason` |
+| GET | `/api/v1/articles/javdb-rating` | `API Key/JWT` | query:number* | - | 查询影片评分，返回 `score`、缓存状态和原因 |
+| GET | `/api/v1/articles/javdb-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:position=0（整数） | - | 读取剧照列表中的指定 JavDB 图片 |
+| POST | `/api/v1/articles/r18-image-cache/clear` | `API Key/JWT` | - | - | 清空 R18 图片缓存 |
+| GET | `/api/v1/articles/r18-image-cache/stats` | `API Key/JWT` | - | - | 查看 R18 图片缓存占用情况 |
+| GET | `/api/v1/articles/{tid}/cover` | `API Key/JWT` | path:tid（整数） | - | 获取资源封面图片 |
+| GET | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid（整数）<br>query:source_url*<br>query:role=preview<br>query:position=0（整数） | - | 获取对应资源的指定预览图或封面 |
+| GET | `/api/v1/articles/{tid}/images` | `JWT` | path:tid（整数） | - | 列出资源预览图 |
+| GET | `/api/v1/articles/{tid}/javdb-images` | `JWT` | path:tid（整数） | - | 读取该资源关联的 JavDB 图片列表 |
+| DELETE | `/api/v1/articles/{tid}/ltx` | `JWT` | path:tid（整数）<br>query:include_resource_groups=false（布尔） | - | 兼容旧版的资源排除入口，作用同 `curated` |
+| DELETE | `/api/v1/articles/{tid}/curated` | `JWT` | path:tid（整数）<br>query:include_resource_groups=false（布尔） | - | 标记 LTX 或 LTXJAV 资源为已排除，可按组处理，媒体文件保留 |
 
 取 R18 主图时，沿用 `r18-gallery` 返回的图片 URL。直接调用 `r18-gallery/image` 时，封面传 `kind=thumb`，海报传 `kind=poster`。默认值 `gallery` 不提供主图，会返回 404。
 
@@ -209,258 +227,261 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 ### Emby 媒体与播放（19 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| DELETE | `/api/v1/articles/emby-items/{emby_item_id}` | `API Key/JWT` | path:emby_item_id | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/detail` | `公开` | path:emby_item_id | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-hls/asset` | `公开` | path:emby_item_id<br>query:sid*<br>query:asset*<br>query:tid | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-hls/master.m3u8` | `公开` | path:emby_item_id<br>query:tid | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-meta` | `API Key/JWT` | path:emby_item_id<br>query:tid | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-stream` | `公开` | path:emby_item_id<br>query:tid<br>query:display_name | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-stream/file/{display_name}` | `公开` | path:emby_item_id<br>path:display_name<br>query:tid | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-stream/link` | `API Key/JWT` | path:emby_item_id<br>query:tid<br>query:title | - |
-| DELETE | `/api/v1/articles/emby-items/{emby_item_id}/favorite` | `API Key/JWT` | path:emby_item_id | - |
-| POST | `/api/v1/articles/emby-items/{emby_item_id}/favorite` | `API Key/JWT` | path:emby_item_id | - |
-| GET | `/api/v1/articles/emby-items/{emby_item_id}/user-state` | `API Key/JWT` | path:emby_item_id | - |
-| GET | `/api/v1/articles/emby-library` | `API Key/JWT` | query:page=1<br>query:page_size=36<br>query:sort_by=date_created<br>query:sort_order=desc<br>query:keyword<br>query:tag<br>query:actor<br>query:year<br>query:genre<br>query:media_format<br>query:resolution<br>query:filter_option=none | - |
-| GET | `/api/v1/articles/emby-library/filter-options` | `API Key/JWT` | query:filter_option=tags<br>query:keyword<br>query:page=1<br>query:page_size=100<br>query:cursor | - |
-| GET | `/api/v1/articles/{tid}/emby-hls/asset` | `公开` | path:tid<br>query:sid*<br>query:asset*<br>query:emby_item_id | - |
-| GET | `/api/v1/articles/{tid}/emby-hls/master.m3u8` | `公开` | path:tid<br>query:emby_item_id | - |
-| GET | `/api/v1/articles/{tid}/emby-meta` | `API Key/JWT` | path:tid<br>query:emby_item_id | - |
-| GET | `/api/v1/articles/{tid}/emby-stream` | `公开` | path:tid<br>query:emby_item_id<br>query:display_name | - |
-| GET | `/api/v1/articles/{tid}/emby-stream/file/{display_name}` | `公开` | path:tid<br>path:display_name<br>query:emby_item_id | - |
-| GET | `/api/v1/articles/{tid}/emby-stream/link` | `API Key/JWT` | path:tid<br>query:emby_item_id<br>query:title | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| DELETE | `/api/v1/articles/emby-items/{emby_item_id}` | `API Key/JWT` | path:emby_item_id | - | 向 Emby 提交删除媒体项的请求，可能删除源文件 |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/detail` | `API Key/JWT` | path:emby_item_id | - | 从 Emby 实时读取影片详情 |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-hls/asset` | `播放会话` | path:emby_item_id<br>query:sid*<br>query:asset*<br>query:tid（整数） | - | 按主清单返回的会话和资源标识读取子清单或分片 |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-hls/master.m3u8` | `API Key/JWT` | path:emby_item_id<br>query:tid（整数） | - | 获取兼容播放的 HLS 主清单，含临时分片地址 |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-meta` | `API Key/JWT` | path:emby_item_id<br>query:tid（整数） | - | 获取标题 `title`、演员 `actors` 和简介 `overview` |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-stream` | `播放会话` | path:emby_item_id<br>query:tid（整数）<br>query:display_name | - | 获取视频流，支持字节范围和 STRM 重定向 |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-stream/file/{display_name}` | `播放会话` | path:emby_item_id<br>path:display_name<br>query:tid（整数） | - | 按指定显示文件名取流，鉴权及响应同 `emby-stream` |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/emby-stream/link` | `API Key/JWT` | path:emby_item_id<br>query:tid（整数）<br>query:title | - | 生成短期播放地址 `data.url` 和到期时间 `expires_at` |
+| DELETE | `/api/v1/articles/emby-items/{emby_item_id}/favorite` | `API Key/JWT` | path:emby_item_id | - | 取消当前 Emby 用户的收藏 |
+| POST | `/api/v1/articles/emby-items/{emby_item_id}/favorite` | `API Key/JWT` | path:emby_item_id | - | 将影片加入当前 Emby 用户的收藏 |
+| GET | `/api/v1/articles/emby-items/{emby_item_id}/user-state` | `API Key/JWT` | path:emby_item_id | - | 查看当前 Emby 用户对这部影片的状态 |
+| GET | `/api/v1/articles/emby-library` | `API Key/JWT` | query:page=1（整数）<br>query:page_size=36（整数）<br>query:sort_by=date_created<br>query:sort_order=desc<br>query:keyword<br>query:tag<br>query:actor<br>query:year<br>query:genre<br>query:media_format<br>query:resolution<br>query:filter_option=none | - | 分页查看所选 Emby 媒体库，支持排序与条件筛选 |
+| GET | `/api/v1/articles/emby-library/filter-options` | `API Key/JWT` | query:filter_option=tags<br>query:keyword<br>query:page=1（整数）<br>query:page_size=100（整数）<br>query:cursor | - | 查询媒体库筛选项，支持关键词、页码和游标 |
+| GET | `/api/v1/articles/{tid}/emby-hls/asset` | `播放会话` | path:tid（整数）<br>query:sid*<br>query:asset*<br>query:emby_item_id | - | 按主清单返回的会话和资源标识读取子清单或分片 |
+| GET | `/api/v1/articles/{tid}/emby-hls/master.m3u8` | `API Key/JWT` | path:tid（整数）<br>query:emby_item_id | - | 获取兼容播放的 HLS 主清单，含临时分片地址 |
+| GET | `/api/v1/articles/{tid}/emby-meta` | `API Key/JWT` | path:tid（整数）<br>query:emby_item_id | - | 获取标题 `title`、演员 `actors` 和简介 `overview` |
+| GET | `/api/v1/articles/{tid}/emby-stream` | `播放会话` | path:tid（整数）<br>query:emby_item_id<br>query:display_name | - | 获取视频流，支持字节范围和 STRM 重定向 |
+| GET | `/api/v1/articles/{tid}/emby-stream/file/{display_name}` | `播放会话` | path:tid（整数）<br>path:display_name<br>query:emby_item_id | - | 按指定显示文件名取流，鉴权及响应同 `emby-stream` |
+| GET | `/api/v1/articles/{tid}/emby-stream/link` | `API Key/JWT` | path:tid（整数）<br>query:emby_item_id<br>query:title | - | 生成短期播放地址 `data.url` 和到期时间 `expires_at` |
 
 ### 演员（33 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/actors` | `API Key/JWT` | query:keyword<br>query:page=1<br>query:page_size=0<br>query:missing_avatar=false<br>query:sort=ordered | - |
-| POST | `/api/v1/actors/bulk-delete` | `API Key/JWT` | - | ActorBulkDeletePayload<br><small>actors</small> |
-| POST | `/api/v1/actors/missing-avatar/complete` | `API Key/JWT` | - | ActorMissingAvatarCompletionPayload<br><small>fetch_avatar, update_tmdb_id, fetch_bio, avatar_sources</small> |
-| GET | `/api/v1/actors/duplicates` | `API Key/JWT` | - | - |
-| POST | `/api/v1/actors/duplicates/bulk-resolve` | `API Key/JWT` | - | ActorDuplicateBulkResolvePayload<br><small>items</small> |
-| POST | `/api/v1/actors/duplicates/cleanup-zero` | `API Key/JWT` | - | - |
-| GET | `/api/v1/actors/duplicates/progress` | `API Key/JWT` | - | - |
-| POST | `/api/v1/actors/duplicates/resolve` | `API Key/JWT` | - | ActorDuplicateResolvePayload<br><small>mapping_id, source_names, source_ids, target_name, target_id</small> |
-| GET | `/api/v1/actors/library/count` | `API Key/JWT` | - | - |
-| GET | `/api/v1/actors/emby-availability` | `API Key/JWT` | query:scope=internal | - |
-| GET | `/api/v1/actors/gfriends/image-proxy` | `公开` | query:url* | - |
-| GET | `/api/v1/actors/gfriends/images` | `API Key/JWT` | query:name* | - |
-| GET | `/api/v1/actors/jalbum/image-proxy` | `公开` | query:url* | - |
-| GET | `/api/v1/actors/jalbum/photos` | `公开` | query:names<br>query:thumbnail_width=0 | - |
-| POST | `/api/v1/actors/rename-by-mapping-language` | `API Key/JWT` | - | ActorLanguageRenamePayload<br><small>language, merge_duplicates</small> |
-| GET | `/api/v1/actors/rename-by-mapping-language/status` | `API Key/JWT` | - | - |
-| GET | `/api/v1/actors/tmdb/image-proxy` | `公开` | query:file_path* | - |
-| DELETE | `/api/v1/actors/{actor_id}` | `API Key/JWT` | path:actor_id | ActorDeletePayload<br><small>name</small> |
-| GET | `/api/v1/actors/{actor_id}` | `API Key/JWT` | path:actor_id<br>query:name | - |
-| GET | `/api/v1/actors/{actor_id}/image` | `公开` | path:actor_id<br>query:tag<br>query:image_type=Primary<br>query:image_index | - |
-| POST | `/api/v1/actors/{actor_id}/image` | `API Key/JWT` | path:actor_id | multipart/file 或原始 image/* |
-| POST | `/api/v1/actors/{actor_id}/image/gfriends` | `API Key/JWT` | path:actor_id | GfriendsImagePayload<br><small>url</small> |
-| POST | `/api/v1/actors/{actor_id}/image/jalbum` | `API Key/JWT` | path:actor_id | JalbumImagePayload<br><small>url</small> |
-| POST | `/api/v1/actors/{actor_id}/image/tmdb` | `API Key/JWT` | path:actor_id | TmdbImagePayload<br><small>file_path</small> |
-| PATCH | `/api/v1/actors/{actor_id}/name` | `API Key/JWT` | path:actor_id | ActorRenamePayload<br><small>old_name, new_name</small> |
-| PATCH | `/api/v1/actors/{actor_id}/overview` | `API Key/JWT` | path:actor_id | ActorOverviewPayload<br><small>overview</small> |
-| POST | `/api/v1/actors/{actor_id}/rematch` | `API Key/JWT` | path:actor_id | ActorRematchPayload<br><small>name, overwrite_avatar, overwrite_tmdb_id, overwrite_bio, avatar_sources</small> |
-| PATCH | `/api/v1/actors/{actor_id}/tmdb-id` | `API Key/JWT` | path:actor_id | ActorTmdbIdPayload<br><small>name, tmdb_id</small> |
-| GET | `/api/v1/actors/{actor_id}/tmdb-profiles` | `API Key/JWT` | path:actor_id<br>query:tmdb_id | - |
-| GET | `/api/v1/actors/{actor_id}/tmdb-suggestions` | `API Key/JWT` | path:actor_id<br>query:name | - |
-| DELETE | `/api/v1/actors/custom-mappings` | `API Key` | - | - |
-| GET | `/api/v1/actors/custom-mappings` | `API Key` | - | - |
-| PUT | `/api/v1/actors/custom-mappings` | `API Key` | - | ImportPayload |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/actors` | `API Key/JWT` | query:keyword<br>query:page=1（整数）<br>query:page_size=0（整数）<br>query:missing_avatar=false（布尔）<br>query:sort=ordered | - | 查询 Emby 演员，可只看缺少头像的演员 |
+| POST | `/api/v1/actors/bulk-delete` | `API Key/JWT` | - | [ActorBulkDeletePayload](#actorbulkdeletepayloadactorbulkdeletepayload) | 按 ID 和姓名批量删除 Emby 演员 |
+| POST | `/api/v1/actors/missing-avatar/complete` | `API Key/JWT` | - | [ActorMissingAvatarCompletionPayload](#actormissingavatarcompletionpayloadactormissingavatarcompletionpayload) | 按选项为全部无头像演员后台补齐，返回 `started` 与 `total` |
+| GET | `/api/v1/actors/duplicates` | `API Key/JWT` | - | - | 检查重名演员并列出待处理的分组 |
+| POST | `/api/v1/actors/duplicates/bulk-resolve` | `API Key/JWT` | - | [ActorDuplicateBulkResolvePayload](#actorduplicatebulkresolvepayloadactorduplicatebulkresolvepayload) | 按给定的来源和目标批量合并重名演员 |
+| POST | `/api/v1/actors/duplicates/cleanup-zero` | `API Key/JWT` | - | - | **已停用**。返回 `code=1`，不会执行清理。请从影片中移除演员信息 |
+| GET | `/api/v1/actors/duplicates/progress` | `API Key/JWT` | - | - | 读取重名演员处理进度 |
+| POST | `/api/v1/actors/duplicates/resolve` | `API Key/JWT` | - | [ActorDuplicateResolvePayload](#actorduplicateresolvepayloadactorduplicateresolvepayload) | 把一个分组中选定的演员合并到目标演员 |
+| GET | `/api/v1/actors/library/count` | `API Key/JWT` | - | - | 获取所选媒体库去重后的演员总数 `data.total` |
+| GET | `/api/v1/actors/emby-availability` | `API Key/JWT` | query:scope=internal | - | 检查 Emby 连接和可用操作，查看 `state` 与 `state_message` |
+| GET | `/api/v1/actors/gfriends/image-proxy` | `公开` | query:url* | - | 读取 Gfriends 候选图片 |
+| GET | `/api/v1/actors/gfriends/images` | `API Key/JWT` | query:name* | - | 按姓名搜索头像，返回带 `proxy_url` 的候选列表 |
+| GET | `/api/v1/actors/jalbum/image-proxy` | `公开` | query:url* | - | 读取 Jalbum 写真图片 |
+| GET | `/api/v1/actors/jalbum/photos` | `公开` | query:names<br>query:thumbnail_width=0（整数） | - | 按名字搜索写真，可指定缩略图宽度 |
+| POST | `/api/v1/actors/rename-by-mapping-language` | `API Key/JWT` | - | [ActorLanguageRenamePayload](#actorlanguagerenamepayloadactorlanguagerenamepayload) | 启动按映射语言批量改名，可选择合并同名演员 |
+| GET | `/api/v1/actors/rename-by-mapping-language/status` | `API Key/JWT` | - | - | 查询批量改名进度和结果 |
+| GET | `/api/v1/actors/tmdb/image-proxy` | `公开` | query:file_path* | - | 按 TMDB 图片路径读取图片 |
+| DELETE | `/api/v1/actors/{actor_id}` | `API Key/JWT` | path:actor_id | [ActorDeletePayload](#actordeletepayloadactordeletepayload) | 按 ID 和请求体中的姓名删除演员 |
+| GET | `/api/v1/actors/{actor_id}` | `API Key/JWT` | path:actor_id<br>query:name | - | 查看 Emby 演员资料 |
+| GET | `/api/v1/actors/{actor_id}/image` | `公开` | path:actor_id<br>query:tag<br>query:image_type=Primary<br>query:image_index（整数） | - | 按图片类型、序号及缓存标记读取演员图片 |
+| POST | `/api/v1/actors/{actor_id}/image` | `API Key/JWT` | path:actor_id | [图片或表单](#文件上传) | 上传本地图片作为演员头像 |
+| POST | `/api/v1/actors/{actor_id}/image/gfriends` | `API Key/JWT` | path:actor_id | [GfriendsImagePayload](#gfriendsimagepayloadgfriendsimagepayload) | 将选定的 Gfriends 图片写入 Emby |
+| POST | `/api/v1/actors/{actor_id}/image/jalbum` | `API Key/JWT` | path:actor_id | [JalbumImagePayload](#jalbumimagepayloadjalbumimagepayload) | 将选定的 Jalbum 写真写入 Emby |
+| POST | `/api/v1/actors/{actor_id}/image/tmdb` | `API Key/JWT` | path:actor_id | [TmdbImagePayload](#tmdbimagepayloadtmdbimagepayload) | 将选定的 TMDB 图片写入 Emby |
+| PATCH | `/api/v1/actors/{actor_id}/name` | `API Key/JWT` | path:actor_id | [ActorRenamePayload](#actorrenamepayloadactorrenamepayload) | 核对原名后修改演员姓名 |
+| PATCH | `/api/v1/actors/{actor_id}/overview` | `API Key/JWT` | path:actor_id | [ActorOverviewPayload](#actoroverviewpayloadactoroverviewpayload) | 更新演员简介 |
+| POST | `/api/v1/actors/{actor_id}/rematch` | `API Key/JWT` | path:actor_id | [ActorRematchPayload](#actorrematchpayloadactorrematchpayload) | 重新匹配演员，按覆盖选项更新头像、TMDB ID 和简介 |
+| PATCH | `/api/v1/actors/{actor_id}/tmdb-id` | `API Key/JWT` | path:actor_id | [ActorTmdbIdPayload](#actortmdbidpayloadactortmdbidpayload) | 修改演员的 TMDB 人物 ID |
+| GET | `/api/v1/actors/{actor_id}/tmdb-profiles` | `API Key/JWT` | path:actor_id<br>query:tmdb_id | - | 读取 TMDB 人物的候选照片 |
+| GET | `/api/v1/actors/{actor_id}/tmdb-suggestions` | `API Key/JWT` | path:actor_id<br>query:name | - | 按名字查找 TMDB 人物候选 |
+| DELETE | `/api/v1/actors/custom-mappings` | `API Key` | - | - | 清空自定义演员映射，返回删除数量 |
+| GET | `/api/v1/actors/custom-mappings` | `API Key` | - | - | 读取自定义演员映射 `records` 和 `total_count` |
+| PUT | `/api/v1/actors/custom-mappings` | `API Key` | - | [ImportPayload](#自定义演员映射) | 按原名合并导入自定义演员映射，返回新增、修改和未变数量 |
 
 `GET /api/v1/actors/library/count` 返回所选 Emby 媒体库的演员总数 `data.total`。跨库的同一人物只计算一次。Emby 连接或读取失败时返回错误，调用方应保留上次成功的统计。
 
 ### 配置与运行状态（33 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| POST | `/api/v1/config/` | `JWT` | - | JsonPayload<br><small>key, payload</small> |
-| GET | `/api/v1/config/afdian/top-sponsors` | `JWT` | - | - |
-| POST | `/api/v1/config/downloader/115/network/test` | `JWT` | - | One15NetworkTestPayload<br><small>remote_url, api_key, cid</small> |
-| GET | `/api/v1/config/downloader/115/qr/devices` | `JWT` | - | - |
-| GET | `/api/v1/config/downloader/115/qr/image` | `公开` | query:session_id* | - |
-| GET | `/api/v1/config/downloader/115/qr/start` | `JWT` | query:device_type | - |
-| GET | `/api/v1/config/downloader/115/qr/status` | `JWT` | query:session_id* | - |
-| GET | `/api/v1/config/downloader/115/root-folders` | `API Key/JWT` | query:cid<br>query:network<br>query:remote_url<br>query:remote_api_key | - |
-| POST | `/api/v1/config/downloader/aria2/test` | `JWT` | - | Aria2TestPayload<br><small>url, secret, username, password</small> |
-| GET | `/api/v1/config/downloader/directories` | `API Key/JWT` | query:downloader_id*<br>query:path | - |
-| POST | `/api/v1/config/downloader/openlist/test` | `JWT` | - | OpenListTestPayload<br><small>url, token, username, password, path</small> |
-| GET | `/api/v1/config/emby/libraries` | `JWT` | query:url<br>query:public_url<br>query:internal_url<br>query:api_key | - |
-| GET | `/api/v1/config/emby/users` | `JWT` | query:url<br>query:public_url<br>query:internal_url<br>query:api_key | - |
-| POST | `/api/v1/config/frontend-upgrade/ack` | `JWT` | - | - |
-| POST | `/api/v1/config/frontend-upgrade/apply` | `JWT` | - | - |
-| POST | `/api/v1/config/frontend-upgrade/check` | `JWT` | - | - |
-| GET | `/api/v1/config/github-cdn/options` | `JWT` | - | - |
-| POST | `/api/v1/config/github-cdn/test` | `JWT` | - | - |
-| GET | `/api/v1/config/public/auth-ui` | `公开` | - | - |
-| GET | `/api/v1/config/system-runtime-log` | `JWT` | query:lines=1000 | - |
-| GET | `/api/v1/config/system-runtime-log/stream` | `API Key/JWT` | query:lines=1000 | - |
-| POST | `/api/v1/config/test-notification` | `JWT` | - | TestNotificationPayload<br><small>key, template_key, payload</small> |
-| DELETE | `/api/v1/config/{key}` | `JWT` | path:key | - |
-| GET | `/api/v1/config/{key}` | `JWT` | path:key | - |
-| PATCH | `/api/v1/config/{key}` | `JWT` | path:key | JSON object |
-| DELETE | `/api/v1/config/x1080x/auth` | `JWT` | - | - |
-| DELETE | `/api/v1/config/x1080x/auto-login` | `JWT` | - | - |
-| DELETE | `/api/v1/config/x1080x/login/{session_id}` | `JWT` | path:session_id | - |
-| GET | `/api/v1/config/x1080x/auth` | `JWT` | - | - |
-| GET | `/api/v1/config/x1080x/login/{session_id}` | `JWT` | path:session_id | - |
-| POST | `/api/v1/config/x1080x/auth` | `JWT` | - | X1080XCookieImport |
-| POST | `/api/v1/config/x1080x/login` | `JWT` | - | X1080XLoginStart |
-| POST | `/api/v1/config/x1080x/login/{session_id}` | `JWT` | path:session_id | X1080XLoginSubmit |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/api/v1/config/` | `JWT` | - | [JsonPayload](#jsonpayloadjsonpayload) | 保存指定配置项及其内容，替换前先读取现有配置 |
+| GET | `/api/v1/config/afdian/top-sponsors` | `JWT` | - | - | 读取赞助者榜单 |
+| POST | `/api/v1/config/downloader/115/network/test` | `JWT` | - | [One15NetworkTestPayload](#one15networktestpayloadone15networktestpayload) | 测试 115 远端连接及目录访问 |
+| GET | `/api/v1/config/downloader/115/qr/devices` | `JWT` | - | - | 列出 115 扫码登录支持的设备类型 |
+| GET | `/api/v1/config/downloader/115/qr/image` | `公开` | query:session_id* | - | 读取本次登录二维码图片，会话过期时返回 410 |
+| GET | `/api/v1/config/downloader/115/qr/start` | `JWT` | query:device_type | - | 启动 115 扫码会话，返回会话标识 |
+| GET | `/api/v1/config/downloader/115/qr/status` | `JWT` | query:session_id* | - | 轮询扫码状态和登录结果 |
+| GET | `/api/v1/config/downloader/115/root-folders` | `API Key/JWT` | query:cid<br>query:network（整数）<br>query:remote_url<br>query:remote_api_key | - | 读取 115 目录及其子目录 |
+| POST | `/api/v1/config/downloader/aria2/test` | `JWT` | - | [Aria2TestPayload](#aria2testpayloadaria2testpayload) | 测试 Aria2，返回版本、启用特性与默认目录 |
+| GET | `/api/v1/config/downloader/directories` | `API Key/JWT` | query:downloader_id*<br>query:path | - | 按下载器 ID 浏览可选目录，留意 `manual_input` |
+| POST | `/api/v1/config/downloader/openlist/test` | `JWT` | - | [OpenListTestPayload](#openlisttestpayloadopenlisttestpayload) | 测试 OpenList 连接与权限，返回可用工具 |
+| GET | `/api/v1/config/emby/libraries` | `JWT` | query:url<br>query:public_url<br>query:internal_url<br>query:api_key | - | 列出 Emby 媒体库，可使用待验证的连接参数 |
+| GET | `/api/v1/config/emby/users` | `JWT` | query:url<br>query:public_url<br>query:internal_url<br>query:api_key | - | 列出 Emby 用户，可使用待验证的连接参数 |
+| POST | `/api/v1/config/frontend-upgrade/ack` | `JWT` | - | - | 确认已读升级提示 |
+| POST | `/api/v1/config/frontend-upgrade/apply` | `JWT` | - | - | 立即请求应用内升级，服务可能重启 |
+| POST | `/api/v1/config/frontend-upgrade/check` | `JWT` | - | - | 发起版本检查，查看可用更新及镜像要求 |
+| GET | `/api/v1/config/github-cdn/options` | `JWT` | - | - | 读取可选的 GitHub 加速服务 |
+| POST | `/api/v1/config/github-cdn/test` | `JWT` | - | - | 测试各加速服务并返回测速结果 |
+| GET | `/api/v1/config/public/auth-ui` | `公开` | - | - | 获取登录页公开显示设置 |
+| GET | `/api/v1/config/system-runtime-log` | `JWT` | query:lines=1000（整数） | - | 获取最近日志、实际行数、截断状态和更新时间 |
+| GET | `/api/v1/config/system-runtime-log/stream` | `API Key/JWT` | query:lines=1000（整数） | - | 持续接收[运行日志事件](#运行日志流) |
+| POST | `/api/v1/config/test-notification` | `JWT` | - | [TestNotificationPayload](#testnotificationpayloadtestnotificationpayload) | 通过指定渠道发送测试通知，可能发到实际收件人 |
+| DELETE | `/api/v1/config/{key}` | `JWT` | path:key | - | 删除指定配置 |
+| GET | `/api/v1/config/{key}` | `JWT` | path:key | - | 读取指定配置。升级状态用 `System.FrontendUpgradeState`，X1080X 登录状态用专用接口 |
+| PATCH | `/api/v1/config/{key}` | `JWT` | path:key | JSON 对象 | 按字段更新指定配置，直接发送要修改的对象 |
+| DELETE | `/api/v1/config/x1080x/auth` | `JWT` | - | - | 清除已保存的 X1080X 登录信息 |
+| DELETE | `/api/v1/config/x1080x/auto-login` | `JWT` | - | - | 关闭自动登录并清除相应的保存凭据 |
+| DELETE | `/api/v1/config/x1080x/login/{session_id}` | `JWT` | path:session_id | - | 取消本次登录 |
+| GET | `/api/v1/config/x1080x/auth` | `JWT` | - | - | 查询登录状态、是否需重新登录及自动登录状态 |
+| GET | `/api/v1/config/x1080x/login/{session_id}` | `JWT` | path:session_id | - | 读取登录会话状态和待填写的表单 |
+| POST | `/api/v1/config/x1080x/auth` | `JWT` | - | [X1080XCookieImport](#x1080x-登录请求体) | 导入旧版站点 Cookie |
+| POST | `/api/v1/config/x1080x/login` | `JWT` | - | [X1080XLoginStart](#x1080x-登录请求体) | 创建 X1080X 登录会话 |
+| POST | `/api/v1/config/x1080x/login/{session_id}` | `JWT` | path:session_id | [X1080XLoginSubmit](#x1080x-登录请求体) | 提交登录表单，按返回状态完成登录 |
+
+配置 qBittorrent 时用 `Downloader.qbittorrent` 作为配置键。`payload` 中的 `url` 是 WebUI 地址。使用 `username` 和 `password` 登录，或提供下载器自己的 `api_key`。两种凭据同时存在时优先使用 `api_key`。调用 Avdb 的配置接口仍需登录 JWT。
 
 连接测试使用请求体中的当前配置，不会保存下载器配置或创建下载任务。OpenList 返回可用 `tools`；Aria2 返回 `version`、`enabled_features` 和 `default_dir`。目录接口的 `downloader_id` 现支持 `openlist`、`aria2`：OpenList 返回已有子目录，Aria2 不提供目录列表、通过 `manual_input` 提示手动输入；已配置根目录存在时，路径限制在根目录及其子目录内。保存连接与目录使用 `POST /api/v1/config/`，配置键分别为 `Downloader.openlist`、`Downloader.aria2`，具体字段见 [下载工具](设置-下载工具)。
 
 ### 数据库与同步（31 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| DELETE | `/api/v1/database/actor` | `JWT` | - | - |
-| GET | `/api/v1/database/actor/export` | `JWT` | query:format=avdb（完整 XML）或 json（页面 ID） | - |
-| POST | `/api/v1/database/actor/import` | `JWT` | - | 演员映射 XML 或页面 ID JSON 上传表单<br><small>file</small> |
-| GET | `/api/v1/database/actor/mapping` | `API Key` | query:keyword<br>query:page=1<br>query:page_size=1000 | - |
-| GET | `/api/v1/database/actor/online/check` | `JWT` | - | - |
-| POST | `/api/v1/database/actor/online/update` | `JWT` | - | - |
-| DELETE | `/api/v1/database/articles` | `JWT` | - | - |
-| GET | `/api/v1/database/articles/export` | `JWT` | query:scope=all | - |
-| GET | `/api/v1/database/articles/online/check` | `JWT` | query:force=false<br>query:repo_url | - |
-| POST | `/api/v1/database/articles/online/update` | `JWT` | query:force=false<br>query:scope=all<br>query:websites<br>query:repo_url | - |
-| GET | `/api/v1/database/articles/online/update-status` | `JWT` | - | - |
-| POST | `/api/v1/database/articles/release/export` | `JWT` | query:scope=library | - |
-| POST | `/api/v1/database/articles/release/publish` | `JWT` | query:scope=library | - |
-| GET | `/api/v1/database/articles/release/status` | `JWT` | - | - |
-| DELETE | `/api/v1/database/articles/website/{website}` | `JWT` | path:website | - |
-| GET | `/api/v1/database/mode` | `JWT` | - | - |
-| GET | `/api/v1/database/local-subtitles/scan-status` | `JWT` | - | - |
-| POST | `/api/v1/database/local-subtitles/scan` | `JWT` | - | LocalSubtitleScanRequest<br><small>full=false</small> |
-| POST | `/api/v1/database/number/refresh` | `JWT` | - | - |
-| GET | `/api/v1/database/number/refresh-status` | `JWT` | - | - |
-| DELETE | `/api/v1/database/records/download-log` | `JWT` | - | - |
-| DELETE | `/api/v1/database/records/task-log` | `JWT` | - | - |
-| GET | `/api/v1/database/settings/export` | `JWT` | - | - |
-| POST | `/api/v1/database/settings/import` | `JWT` | - | 设置备份上传表单<br><small>file</small> |
-| POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - |
-| GET | `/api/v1/database/stats` | `JWT` | - | - |
-| GET | `/api/v1/database/articles/release/schedule` | `JWT` | query:times* | - |
-| GET | `/api/v1/database/articles/release/schedule/{website}` | `JWT` | path:website | - |
-| POST | `/api/v1/database/articles/ltx/update-now` | `JWT` | - | - |
-| POST | `/api/v1/database/articles/online/update-now` | `JWT` | - | - |
-| DELETE | `/api/v1/database/actor/custom-mappings` | `JWT` | - | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| DELETE | `/api/v1/database/actor` | `JWT` | - | - | 清空普通演员映射表 |
+| GET | `/api/v1/database/actor/export` | `JWT` | query:format=avdb | - | 下载 `actor-mapping.xml`。仅支持 XML 导出，传 `json` 会返回 400 |
+| POST | `/api/v1/database/actor/import` | `JWT` | - | [演员映射 XML 或页面 ID JSON 上传表单](#文件上传) | 含演员记录的 XML 会先清空演员表再导入。JSON 仅更新已有演员的页面 ID。详见[导入前注意事项](设置-数据库#覆盖导入演员映射表) |
+| GET | `/api/v1/database/actor/mapping` | `API Key` | query:keyword<br>query:page=1（整数，≥1）<br>query:page_size=1000（整数，1–1000） | - | [分页读取本地演员映射](访问令牌#演员映射表接口)，支持名称、别名或 TMDB ID |
+| GET | `/api/v1/database/actor/online/check` | `JWT` | - | - | 检查可用的在线演员映射更新 |
+| POST | `/api/v1/database/actor/online/update` | `JWT` | - | - | 从在线来源更新演员映射 |
+| DELETE | `/api/v1/database/articles` | `JWT` | - | - | 清空全部站点的资源库记录 |
+| GET | `/api/v1/database/articles/export` | `JWT` | query:scope=all | - | 按指定范围下载资源 ZIP 包 |
+| GET | `/api/v1/database/articles/online/check` | `JWT` | query:force=false（布尔）<br>query:repo_url | - | 检查资源包版本和可用更新 |
+| POST | `/api/v1/database/articles/online/update` | `JWT` | query:force=false（布尔）<br>query:scope=all<br>query:websites<br>query:repo_url | - | 按范围启动在线更新，可用英文逗号分隔多个站点 |
+| GET | `/api/v1/database/articles/online/update-status` | `JWT` | - | - | 查询资源包更新进度与结果 |
+| POST | `/api/v1/database/articles/release/export` | `JWT` | query:scope=library（见发布范围） | - | 在本地导出指定范围的发布包 |
+| POST | `/api/v1/database/articles/release/publish` | `JWT` | query:scope=library（见发布范围） | - | 导出并上传资源包到 GitHub Release |
+| GET | `/api/v1/database/articles/release/status` | `JWT` | - | - | 读取资源包导出或发布任务状态 |
+| DELETE | `/api/v1/database/articles/website/{website}` | `JWT` | path:website | - | 清空单个站点的资源库记录 |
+| GET | `/api/v1/database/mode` | `JWT` | - | - | 查看当前数据库模式 |
+| GET | `/api/v1/database/local-subtitles/scan-status` | `JWT` | - | - | 查询本地字幕扫描进度 |
+| POST | `/api/v1/database/local-subtitles/scan` | `JWT` | - | [LocalSubtitleScanRequest](#localsubtitlescanrequestlocalsubtitlescanrequest) | 启动增量或完整字幕扫描 |
+| POST | `/api/v1/database/number/refresh` | `JWT` | - | - | 启动资源番号重新识别任务 |
+| GET | `/api/v1/database/number/refresh-status` | `JWT` | - | - | 获取番号刷新任务进度 |
+| DELETE | `/api/v1/database/records/download-log` | `JWT` | - | - | 清空下载记录，会影响已下载标识 |
+| DELETE | `/api/v1/database/records/task-log` | `JWT` | - | - | 清空任务日志 |
+| GET | `/api/v1/database/settings/export` | `JWT` | - | - | 下载设置备份文件 |
+| POST | `/api/v1/database/settings/import` | `JWT` | - | [设置备份上传表单](#文件上传) | 从设置备份恢复配置 |
+| POST | `/api/v1/database/settings/reset-initial` | `JWT` | - | - | 清空配置、令牌、规则、日志、Emby 索引和统计历史，保留资源库与演员映射 |
+| GET | `/api/v1/database/stats` | `JWT` | - | - | 读取数据库各项统计 |
+| GET | `/api/v1/database/articles/release/schedule` | `JWT` | query:times*（可重复） | - | 按一组发布时间计算下次执行时间 |
+| GET | `/api/v1/database/articles/release/schedule/{website}` | `JWT` | path:website（ltx / ltxjav） | - | 查询指定站点的已保存发布倒计时 |
+| POST | `/api/v1/database/articles/ltx/update-now` | `JWT` | - | - | 立即执行 LTX 更新，成功启动后重置独立计时器 |
+| POST | `/api/v1/database/articles/online/update-now` | `JWT` | - | - | 按已保存站点和演员映射选项立即更新 |
+| DELETE | `/api/v1/database/actor/custom-mappings` | `JWT` | - | - | 从管理端清空自定义映射，返回删除数量 |
 
 `GET /api/v1/database/local-subtitles/scan-status` 返回本地字幕扫描状态；`POST /api/v1/database/local-subtitles/scan` 启动手动扫描，`full=false` 为增量扫描，`full=true` 为完整扫描。同一时刻已有扫描运行时不会再启动另一轮。
 
-### JavDB 在线资源与订阅（106 条）
+### JavDB 在线资源与订阅（107 条）
 
-本组接口均接受 Avdb `API Key/JWT`。`浏览`表示可以在没有已保存 JavDB 会话时读取公开内容；`需 JavDB 登录`表示还必须在服务端保存有效的 JavDB 会话。订阅记录的增删改可以只使用 Avdb 鉴权，影片与演员的立即检查及对应类型批量检查支持无登录本地匹配；其他聚合发现、综合检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
+本组接口均接受 Avdb `API Key/JWT`。标为「需 JavDB 登录」时，服务端还必须有有效的 JavDB 会话。其他在线请求也可能受到上游会员权限与访问限制。订阅记录的增删改可以只使用 Avdb 鉴权，影片与演员的立即检查及对应类型批量检查支持无登录本地匹配；其他聚合发现、综合检查、想看同步和依赖上游账户的收藏/播放操作仍需要 JavDB 登录。
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 说明 |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/javdb/account` | `API Key/JWT` | - | - | 读取服务端保存的 JavDB 登录状态 |
+| GET | `/api/v1/javdb/account` | `API Key/JWT` | - | - | 读取 `logged_in`、`username`、`is_vip`、`vip_expired_at` |
 | POST | `/api/v1/javdb/account/login/captcha` | `API Key/JWT` | - | - | 获取登录所需的 `captcha_key`、图片 `image` 和有效秒数 `expires_in` |
-| POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | JavdbLoginPayload<br><small>username, password, captcha_key, captcha</small> | 提交图形验证码和账号密码，保存加密会话 Token |
-| POST | `/api/v1/javdb/account/login/authorization` | `API Key/JWT` | - | JavdbAuthorizationLoginPayload<br><small>authorization</small> | 验证并加密保存现有 Authorization 凭据，不创建新登录会话 |
+| POST | `/api/v1/javdb/account/login` | `API Key/JWT` | - | [JavdbLoginPayload](#javdbloginpayload) | 提交图形验证码和账号密码，保存加密会话 Token |
+| POST | `/api/v1/javdb/account/login/authorization` | `API Key/JWT` | - | [JavdbAuthorizationLoginPayload](#javdbauthorizationloginpayload) | 验证并加密保存现有 Authorization 凭据，不创建新登录会话 |
 | POST | `/api/v1/javdb/account/logout` | `API Key/JWT` | - | - | 清除保存的 JavDB 会话 |
-| GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:sort_by=create_time<br>query:sort_order=desc<br>query:keyword | - | 影片订阅；关键词匹配番号、标题和已匹配资源名；不带分页参数时保持数组兼容 |
-| GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 演员订阅；关键词匹配演员姓名或 ID；不带分页参数时保持数组兼容 |
-| GET | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | query:page<br>query:page_size | - | 系列订阅；不带分页参数时保持数组兼容 |
-| GET | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | query:kind<br>query:page<br>query:page_size | - | 片商、清单、番号或导演聚合订阅；不带分页参数时保持数组兼容 |
-| GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page<br>query:page_size<br>query:keyword | - | 已完成订阅；关键词匹配番号、标题和已匹配资源名 |
-| POST | `/api/v1/javdb/subscriptions/completed/batch-delete` | `API Key/JWT` | - | JavdbCompletedSubscriptionBatchDeleteForm<br><small>ids（至少 1 项，无 100 项上限）</small> | 删除所选完成归档；若父订阅仍在，后续检查可能重新发现影片 |
-| GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page<br>query:page_size | - | 番号、类别与文件名黑名单 |
-| POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 添加番号、类别或文件名黑名单 |
-| POST | `/api/v1/javdb/subscriptions/blacklist/test` | `API Key/JWT` | - | JavdbSubscriptionBlacklistTestForm<br><small>type, numbers, category_keywords</small> | 测试番号/类别/文件名黑名单；类别测试需 JavDB 登录 |
-| PUT | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | JavdbSubscriptionBlacklistForm<br><small>type, numbers, reason</small> | 更新番号、类别或文件名黑名单 |
-| DELETE | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id | - | 删除番号、类别或文件名黑名单 |
-| POST | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | - | JavdbActorSubscriptionForm | 创建演员订阅 |
-| POST | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | - | JavdbSeriesSubscriptionForm | 创建系列订阅 |
-| POST | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | - | JavdbCollectionSubscriptionForm | 创建片商、清单、番号或导演订阅 |
-| PUT | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbActorSubscriptionForm | 更新演员订阅 |
-| PUT | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSeriesSubscriptionForm | 更新系列订阅 |
-| PUT | `/api/v1/javdb/collection-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbCollectionSubscriptionForm | 更新聚合订阅 |
-| DELETE | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除演员订阅 |
-| DELETE | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除系列订阅 |
-| DELETE | `/api/v1/javdb/collection-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除聚合订阅 |
-| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除演员父订阅并停止发现 |
-| POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除系列父订阅并停止发现 |
-| POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id | - | 归档明确归属的影片，移除片商/导演/清单/番号父订阅并停止发现 |
-| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 匿名发现演员作品并匹配本地资源；有效登录时可查询启用的在线来源 |
-| POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查系列订阅；需 JavDB 登录 |
-| POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查片商、清单、番号或导演订阅；需 JavDB 登录 |
+| GET | `/api/v1/javdb/subscriptions` | `API Key/JWT` | query:page（整数，≥1）<br>query:page_size（整数，1–100）<br>query:sort_by=create_time<br>query:sort_order=desc<br>query:keyword | - | 影片订阅；关键词匹配番号、标题和已匹配资源名；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | query:page（整数，≥1）<br>query:page_size（整数，1–100）<br>query:keyword | - | 演员订阅；关键词匹配演员姓名或 ID；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | query:page（整数，≥1）<br>query:page_size（整数，1–100） | - | 系列订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | query:kind<br>query:page（整数，≥1）<br>query:page_size（整数，1–100） | - | 片商、清单、番号或导演聚合订阅；不带分页参数时保持数组兼容 |
+| GET | `/api/v1/javdb/subscriptions/completed` | `API Key/JWT` | query:page（整数，≥1）<br>query:page_size（整数，1–100）<br>query:keyword | - | 已完成订阅；关键词匹配番号、标题和已匹配资源名 |
+| POST | `/api/v1/javdb/subscriptions/completed/batch-delete` | `API Key/JWT` | - | [JavdbCompletedSubscriptionBatchDeleteForm](#javdbcompletedsubscriptionbatchdeleteform) | 删除所选完成归档；若父订阅仍在，后续检查可能重新发现影片 |
+| GET | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | query:page（整数，≥1）<br>query:page_size（整数，1–100） | - | 番号、类别与文件名黑名单 |
+| POST | `/api/v1/javdb/subscriptions/blacklist` | `API Key/JWT` | - | [JavdbSubscriptionBlacklistForm](#javdbsubscriptionblacklistform) | 添加番号、类别或文件名黑名单 |
+| POST | `/api/v1/javdb/subscriptions/blacklist/test` | `API Key/JWT` | - | [JavdbSubscriptionBlacklistTestForm](#javdbsubscriptionblacklisttestform) | 测试番号/类别/文件名黑名单；类别测试需 JavDB 登录 |
+| PUT | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id（整数） | [JavdbSubscriptionBlacklistForm](#javdbsubscriptionblacklistform) | 更新番号、类别或文件名黑名单 |
+| DELETE | `/api/v1/javdb/subscriptions/blacklist/{blacklist_id}` | `API Key/JWT` | path:blacklist_id（整数） | - | 删除番号、类别或文件名黑名单 |
+| POST | `/api/v1/javdb/actor-subscriptions` | `API Key/JWT` | - | [JavdbActorSubscriptionForm](#javdbactorsubscriptionform) | 创建演员订阅 |
+| POST | `/api/v1/javdb/series-subscriptions` | `API Key/JWT` | - | [JavdbSeriesSubscriptionForm](#javdbseriessubscriptionform) | 创建系列订阅 |
+| POST | `/api/v1/javdb/collection-subscriptions` | `API Key/JWT` | - | [JavdbCollectionSubscriptionForm](#javdbcollectionsubscriptionform) | 创建片商、清单、番号或导演订阅 |
+| PUT | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | [JavdbActorSubscriptionForm](#javdbactorsubscriptionform) | 更新演员订阅 |
+| PUT | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | [JavdbSeriesSubscriptionForm](#javdbseriessubscriptionform) | 更新系列订阅 |
+| PUT | `/api/v1/javdb/collection-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | [JavdbCollectionSubscriptionForm](#javdbcollectionsubscriptionform) | 更新聚合订阅 |
+| DELETE | `/api/v1/javdb/actor-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | - | 删除演员订阅 |
+| DELETE | `/api/v1/javdb/series-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | - | 删除系列订阅 |
+| DELETE | `/api/v1/javdb/collection-subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | - | 删除聚合订阅 |
+| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id（整数） | - | 归档明确归属的影片，移除演员父订阅并停止发现 |
+| POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id（整数） | - | 归档明确归属的影片，移除系列父订阅并停止发现 |
+| POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/complete` | `API Key/JWT` | path:subscription_id（整数） | - | 归档明确归属的影片，移除片商/导演/清单/番号父订阅并停止发现 |
+| POST | `/api/v1/javdb/actor-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id（整数） | - | 匿名发现演员作品并匹配本地资源；有效登录时可查询启用的在线来源 |
+| POST | `/api/v1/javdb/series-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id（整数） | - | 立即检查系列订阅；需 JavDB 登录 |
+| POST | `/api/v1/javdb/collection-subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id（整数） | - | 立即检查片商、清单、番号或导演订阅；需 JavDB 登录 |
 | GET | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | - | 读取订阅默认资源规则 |
-| PUT | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | JavdbSubscriptionDefaultRuleForm | 保存订阅默认资源规则 |
+| PUT | `/api/v1/javdb/subscriptions/default-rule` | `API Key/JWT` | - | [JavdbSubscriptionDefaultRuleForm](#javdbsubscriptiondefaultruleform) | 保存订阅默认资源规则 |
 | GET | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | - | 读取订阅资源来源优先级及独立开关；未配置时返回默认顺序、全部开启 |
-| PUT | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | JavdbSubscriptionResourcePriorityForm | 保存订阅资源来源优先级及独立开关 |
+| PUT | `/api/v1/javdb/subscriptions/resource-priority` | `API Key/JWT` | - | [JavdbSubscriptionResourcePriorityForm](#javdbsubscriptionresourcepriorityform) | 保存订阅资源来源优先级及独立开关 |
 | GET | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | - | 读取排行榜自动订阅配置 |
-| PUT | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | JavdbRankingSubscriptionForm | 保存排行榜自动订阅配置 |
+| PUT | `/api/v1/javdb/subscriptions/ranking` | `API Key/JWT` | - | [JavdbRankingSubscriptionForm](#javdbrankingsubscriptionform) | 保存排行榜自动订阅配置 |
 | GET | `/api/v1/javdb/subscriptions/new-magnets` | `API Key/JWT` | - | - | 读取新种自动订阅配置 |
-| PUT | `/api/v1/javdb/subscriptions/new-magnets` | `API Key/JWT` | - | JavdbNewMagnetsSubscriptionForm | 保存新种自动订阅并重载计划 |
+| PUT | `/api/v1/javdb/subscriptions/new-magnets` | `API Key/JWT` | - | [JavdbNewMagnetsSubscriptionForm](#javdbnewmagnetssubscriptionform) | 保存新种自动订阅并重载计划 |
 | GET | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | - | 读取 TOP 250 自动订阅配置 |
-| PUT | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | JavdbTop250SubscriptionForm | 保存 TOP 250 自动订阅配置 |
-| POST | `/api/v1/javdb/subscriptions` | `API Key/JWT` | - | JavdbSubscriptionForm | 创建影片订阅 |
-| POST | `/api/v1/javdb/subscriptions/share/export` | `API Key/JWT` | - | JavdbSubscriptionShareOptions | 导出 AVDBSHARE 分享码 |
-| POST | `/api/v1/javdb/subscriptions/share/analyze` | `API Key/JWT` | - | JavdbSubscriptionShareTextForm | 分析 AVDBSHARE 或 DBO 分享码 |
-| POST | `/api/v1/javdb/subscriptions/share/import` | `API Key/JWT` | - | JavdbSubscriptionShareImportForm | 预览后导入订阅分享码 |
+| PUT | `/api/v1/javdb/subscriptions/top250` | `API Key/JWT` | - | [JavdbTop250SubscriptionForm](#javdbtop250subscriptionform) | 保存 TOP 250 自动订阅配置 |
+| POST | `/api/v1/javdb/subscriptions` | `API Key/JWT` | - | [JavdbSubscriptionForm](#javdbsubscriptionform) | 创建影片订阅 |
+| POST | `/api/v1/javdb/subscriptions/share/export` | `API Key/JWT` | - | [JavdbSubscriptionShareOptions](#javdbsubscriptionshareoptions) | 导出 AVDBSHARE 分享码 |
+| POST | `/api/v1/javdb/subscriptions/share/analyze` | `API Key/JWT` | - | [JavdbSubscriptionShareTextForm](#javdbsubscriptionsharetextform) | 分析 AVDBSHARE 或 DBO 分享码 |
+| POST | `/api/v1/javdb/subscriptions/share/import` | `API Key/JWT` | - | [JavdbSubscriptionShareImportForm](#javdbsubscriptionsharetextform) | 预览后导入订阅分享码 |
 | POST | `/api/v1/javdb/subscriptions/sync` | `API Key/JWT` | - | - | 同步 JavDB 想看；需 JavDB 登录 |
 | POST | `/api/v1/javdb/subscriptions/check-all` | `API Key/JWT` | query:kind=movie | - | 检查指定类型全部订阅；movie/actor 支持无登录本地匹配，其他类型需要登录 |
-| POST | `/api/v1/javdb/subscriptions/batch` | `API Key/JWT` | - | JavdbSubscriptionBatchActionForm<br><small>kind, action, ids</small> | 批量启用、暂停、删除影片/演员订阅；影片还支持标记完成 |
-| POST | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | query:kind=movie<br>query:subscription_id | - | 启动后台订阅检查任务 |
+| POST | `/api/v1/javdb/subscriptions/batch` | `API Key/JWT` | - | [JavdbSubscriptionBatchActionForm](#javdbsubscriptionbatchactionform) | 批量启用、暂停、删除影片/演员订阅；影片还支持标记完成 |
+| POST | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | query:kind=movie<br>query:subscription_id（整数，≥1） | - | 启动后台订阅检查任务 |
 | GET | `/api/v1/javdb/subscriptions/check-tasks` | `API Key/JWT` | - | - | 读取运行中的订阅检查任务及进度 |
 | GET | `/api/v1/javdb/subscriptions/check-tasks/closed` | `API Key/JWT` | - | - | 读取已关闭的订阅检查任务面板状态 |
 | DELETE | `/api/v1/javdb/subscriptions/check-tasks/closed` | `API Key/JWT` | - | - | 重新打开最近关闭的任务面板 |
 | GET | `/api/v1/javdb/subscriptions/check-tasks/{task_id}` | `API Key/JWT` | path:task_id | - | 读取单个订阅检查任务 |
 | POST | `/api/v1/javdb/subscriptions/check-tasks/{task_id}/close` | `API Key/JWT` | path:task_id | - | 关闭任务面板但不停止运行中的任务 |
 | POST | `/api/v1/javdb/subscriptions/check-tasks/{task_id}/stop` | `API Key/JWT` | path:task_id | - | 协作式停止订阅检查任务 |
-| PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | JavdbSubscriptionForm | 更新影片订阅 |
-| DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id | - | 删除影片订阅 |
-| POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id | - | 立即检查影片订阅；支持无登录本地匹配 |
-| GET | `/api/v1/javdb/search/actors/local` | `API Key/JWT` | query:q*<br>query:page=1<br>query:limit=24 | - | 在本地按演员姓名或别名查找已有页面 ID 的演员，无需 JavDB 登录 |
-| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1<br>query:limit=24 | - | 搜索影片、番号、演员、系列、片商、导演、清单或标签；影片/标签结果可用 `all`、`magnets`、`can_play`、`subtitle` 筛选，需 JavDB 登录 |
-| GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all<br>query:include_main=false | - | 读取在线标签 |
-| GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1<br>query:limit=50 | - | 按有码、无码或欧美分类读取演员列表；需 JavDB 登录 |
-| GET | `/api/v1/javdb/actors/recommend` | `API Key/JWT` | - | - | 读取推荐、新人、月榜和 FANZA(DMM) 演员；需 JavDB 登录 |
+| PUT | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | [JavdbSubscriptionForm](#javdbsubscriptionform) | 更新影片订阅 |
+| DELETE | `/api/v1/javdb/subscriptions/{subscription_id}` | `API Key/JWT` | path:subscription_id（整数） | - | 删除影片订阅 |
+| POST | `/api/v1/javdb/subscriptions/{subscription_id}/check` | `API Key/JWT` | path:subscription_id（整数）<br>query:kind=movie | - | 立即检查影片订阅；支持无登录本地匹配 |
+| GET | `/api/v1/javdb/search/actors/local` | `API Key/JWT` | query:q*（1–120 字符）<br>query:page=1（整数，1–9999）<br>query:limit=24（整数，1–50） | - | 在本地按演员姓名或别名查找已有页面 ID 的演员，无需 JavDB 登录 |
+| GET | `/api/v1/javdb/search` | `API Key/JWT` | query:q*（1–120 字符）<br>query:type=movie<br>query:movie_type=all<br>query:movie_filter_by=all<br>query:movie_sort_by=relevance<br>query:page=1（整数，1–9999）<br>query:limit=24（整数，1–50） | - | 搜索影片、番号、演员、系列、片商、导演、清单或标签；影片/标签结果可用 `all`、`magnets`、`can_play`、`subtitle` 筛选，需 JavDB 登录 |
+| GET | `/api/v1/javdb/tags` | `API Key/JWT` | query:type=all<br>query:include_main=false（布尔） | - | 读取在线标签，需 JavDB 登录 |
+| GET | `/api/v1/javdb/actors` | `API Key/JWT` | query:type=0<br>query:page=1（整数，1–9999）<br>query:limit=50（整数，1–50） | - | 按有码、无码或欧美分类读取演员列表，有已保存会话时会一并使用 |
+| GET | `/api/v1/javdb/actors/recommend` | `API Key/JWT` | - | - | 读取推荐、新人、月榜和 FANZA（DMM）演员，有已保存会话时会一并使用 |
 | GET | `/api/v1/javdb/actors/{actor_id}` | `API Key/JWT` | path:actor_id | - | 演员详情与关联作品 |
 | GET | `/api/v1/javdb/actors/{actor_id}/mapping-biography` | `API Key/JWT` | path:actor_id<br>query:names<br>query:tmdb_id | - | JavDB 演员缺少资料时，按演员映射名称/TMDB ID 读取补充简介 |
 | GET | `/api/v1/javdb/series/{series_id}` | `API Key/JWT` | path:series_id | - | 系列详情与关联作品 |
 | GET | `/api/v1/javdb/codes/{code_id}` | `API Key/JWT` | path:code_id | - | 番号详情 |
 | GET | `/api/v1/javdb/makers/{maker_id}` | `API Key/JWT` | path:maker_id | - | 片商详情 |
 | GET | `/api/v1/javdb/directors/{director_id}` | `API Key/JWT` | path:director_id | - | 导演详情与关联作品 |
-| POST | `/api/v1/javdb/actors/{actor_id}/collection` | `API Key/JWT` | path:actor_id | JavdbActorCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏演员；需 JavDB 登录 |
-| POST | `/api/v1/javdb/codes/{code_id}/collection` | `API Key/JWT` | path:code_id | JavdbCodeCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏番号；需 JavDB 登录 |
-| POST | `/api/v1/javdb/makers/{maker_id}/collection` | `API Key/JWT` | path:maker_id | JavdbMakerCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏片商；需 JavDB 登录 |
-| POST | `/api/v1/javdb/series/{series_id}/collection` | `API Key/JWT` | path:series_id | JavdbSeriesCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏系列；需 JavDB 登录 |
-| POST | `/api/v1/javdb/directors/{director_id}/collection` | `API Key/JWT` | path:director_id | JavdbDirectorCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏导演；需 JavDB 登录 |
-| GET | `/api/v1/javdb/movies/latest` | `API Key/JWT` | query:type=all<br>query:filter_by=all<br>query:sort_by=update<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 最新影片列表 |
+| POST | `/api/v1/javdb/actors/{actor_id}/collection` | `API Key/JWT` | path:actor_id | [JavdbActorCollectionPayload](#javdb-收藏请求体) | 收藏或取消收藏演员；需 JavDB 登录 |
+| POST | `/api/v1/javdb/codes/{code_id}/collection` | `API Key/JWT` | path:code_id | [JavdbCodeCollectionPayload](#javdb-收藏请求体) | 收藏或取消收藏番号；需 JavDB 登录 |
+| POST | `/api/v1/javdb/makers/{maker_id}/collection` | `API Key/JWT` | path:maker_id | [JavdbMakerCollectionPayload](#javdb-收藏请求体) | 收藏或取消收藏片商；需 JavDB 登录 |
+| POST | `/api/v1/javdb/series/{series_id}/collection` | `API Key/JWT` | path:series_id | [JavdbSeriesCollectionPayload](#javdb-收藏请求体) | 收藏或取消收藏系列；需 JavDB 登录 |
+| POST | `/api/v1/javdb/directors/{director_id}/collection` | `API Key/JWT` | path:director_id | [JavdbDirectorCollectionPayload](#javdbdirectorcollectionpayload) | 收藏或取消收藏导演；需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/latest` | `API Key/JWT` | query:type=all<br>query:filter_by=all<br>query:sort_by=update<br>query:order_by=desc<br>query:page=1（整数，1–9999）<br>query:limit=24（整数，1–50） | - | 最新影片列表 |
 | GET | `/api/v1/javdb/rankings` | `API Key/JWT` | query:type=0<br>query:period=daily | - | 日/周/月排行榜 |
-| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id<br>query:tag_ids<br>query:main_filter=all<br>query:movie_filter_by=all<br>query:actor_id<br>query:list_id<br>query:code_id<br>query:series_id<br>query:series_type<br>query:maker_id<br>query:director_id<br>query:publisher_id<br>query:mcps<br>query:year<br>query:duration<br>query:month<br>query:type=all<br>query:sort_by=release<br>query:order_by=desc<br>query:page=1<br>query:limit=24 | - | 按分类/标签、演员、清单、导演等条件筛选影片；资源筛选可选 `all`、`magnets`、`can_play`、`subtitle`，排序可用 `release`、`score`、`hit`、`want_watch_count`、`watched_count` |
+| GET | `/api/v1/javdb/movies/tags` | `API Key/JWT` | query:tag_id（≤120 字符）<br>query:tag_ids（≤1024 字符）<br>query:main_filter=all（≤32 字符）<br>query:movie_filter_by=all（≤16 字符）<br>query:actor_id（≤120 字符）<br>query:list_id（≤120 字符）<br>query:code_id（≤120 字符）<br>query:series_id（≤120 字符）<br>query:series_type（≤1 字符）<br>query:maker_id（≤120 字符）<br>query:director_id（≤120 字符）<br>query:publisher_id（≤120 字符）<br>query:mcps（≤7 字符）<br>query:year（≤4 字符）<br>query:duration（≤8 字符）<br>query:month（≤2 字符）<br>query:type=all<br>query:sort_by=release（≤32 字符）<br>query:order_by=desc<br>query:page=1（整数，1–9999）<br>query:limit=24（整数，1–50） | - | 按分类/标签、演员、清单、导演等条件筛选影片；资源筛选可选 `all`、`magnets`、`can_play`、`subtitle`，排序可用 `release`、`score`、`hit`、`want_watch_count`、`watched_count` |
 | GET | `/api/v1/javdb/rankings/playback` | `API Key/JWT` | query:filter_by=all<br>query:period=daily | - | 热播影片 |
-| GET | `/api/v1/javdb/movies/recommend` | `API Key/JWT` | query:type<br>query:period | - | 推荐影片 |
-| GET | `/api/v1/javdb/reviews/hotly` | `API Key/JWT` | query:period=daily | - | 热门评论/评测 |
-| GET | `/api/v1/javdb/movies/top` | `API Key/JWT` | query:period<br>query:type=all<br>query:type_value<br>query:start_rank=1<br>query:ignore_watched=false<br>query:page=1<br>query:limit=50 | - | TOP 250；账户筛选需 JavDB 登录 |
-| GET | `/api/v1/javdb/movies/may-also-like` | `API Key/JWT` | query:movie_id* | - | 读取猜你喜欢，需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/recommend` | `API Key/JWT` | query:type<br>query:period<br>query:page=1（整数，1–9999）<br>query:limit=24（整数，1–50） | - | 分页读取推荐影片，`period` 可选 `daily`、`weekly`、`monthly` |
+| GET | `/api/v1/javdb/reviews/hotly` | `API Key/JWT` | query:period=latest<br>query:page=1（整数，1–9999）<br>query:limit=50（整数，1–50） | - | 分页读取评论，`period` 可选 `latest`、`daily`、`weekly`、`monthly` |
+| GET | `/api/v1/javdb/movies/top` | `API Key/JWT` | query:period<br>query:type=all<br>query:type_value（≤120 字符）<br>query:start_rank=1（整数，≥1）<br>query:ignore_watched=false（布尔）<br>query:page=1（整数，1–9999）<br>query:limit=50（整数，1–50） | - | TOP 250，需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/may-also-like` | `API Key/JWT` | query:movie_id*（1–120 字符） | - | 读取猜你喜欢，需 JavDB 登录 |
 | GET | `/api/v1/javdb/movies/{movie_id}/preview.m3u8` | `API Key/JWT` | path:movie_id | - | 获取预告片 HLS 播放清单 |
-| GET | `/api/v1/javdb/movies/{movie_id}/play` | `API Key/JWT` | path:movie_id<br>query:source_id | - | 正片播放；需 JavDB 登录和上游权限 |
-| GET | `/api/v1/javdb/preview/assets` | `API Key/JWT` | query:url*<br>query:movie_id* | - | 代理预览资源 |
-| POST | `/api/v1/javdb/movies/{movie_id}/review` | `API Key/JWT` | path:movie_id | JavdbMovieReviewPayload<br><small>status, score, content</small> | 保存想看/看过、评分和评论；需 JavDB 登录 |
-| DELETE | `/api/v1/javdb/movies/{movie_id}/review` | `API Key/JWT` | path:movie_id<br>query:review_id | - | 删除影片评论或观影状态；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/collected_codes` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的番号；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/collected_actors` | `API Key/JWT` | query:page=1<br>query:limit=60 | - | 当前用户收藏的演员；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/collected_series` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的系列；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/collected_makers` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的片商；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/collected_directors` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的导演；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/collected_lists` | `API Key/JWT` | query:page=1<br>query:limit=48 | - | 当前用户收藏的清单；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/review_movies` | `API Key/JWT` | query:status=want_watch<br>query:type=0<br>query:sort_by=create<br>query:order_by=desc<br>query:page=1<br>query:limit=48 | - | 当前用户想看/看过列表；需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/{movie_id}/play` | `API Key/JWT` | path:movie_id<br>query:source_id（整数，≥1） | - | 获取[正片播放地址](#javdb-正片播放)，需 JavDB 登录和上游权限 |
+| GET | `/api/v1/javdb/playback/{handle}` | `API Key/JWT` | path:handle | - | 用临时地址获取 HLS 清单或分片，需 JavDB 登录。分片可带 `Range` 请求头 |
+| GET | `/api/v1/javdb/preview/assets` | `API Key/JWT` | query:url*（10–4096 字符）<br>query:movie_id*（1–120 字符） | - | 读取预告片的子清单或分片 |
+| POST | `/api/v1/javdb/movies/{movie_id}/review` | `API Key/JWT` | path:movie_id | [JavdbMovieReviewPayload](#javdbmoviereviewpayload) | 保存想看/看过、评分和评论；需 JavDB 登录 |
+| DELETE | `/api/v1/javdb/movies/{movie_id}/review` | `API Key/JWT` | path:movie_id<br>query:review_id（≤120 字符） | - | 删除影片评论或观影状态；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_codes` | `API Key/JWT` | query:page=1（整数，1–9999）<br>query:limit=48（整数，1–60） | - | 当前用户收藏的番号；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_actors` | `API Key/JWT` | query:page=1（整数，1–9999）<br>query:limit=60（整数，1–60） | - | 当前用户收藏的演员；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_series` | `API Key/JWT` | query:page=1（整数，1–9999）<br>query:limit=48（整数，1–48） | - | 当前用户收藏的系列；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_makers` | `API Key/JWT` | query:page=1（整数，1–9999）<br>query:limit=48（整数，1–48） | - | 当前用户收藏的片商；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_directors` | `API Key/JWT` | query:page=1（整数，1–9999）<br>query:limit=48（整数，1–48） | - | 当前用户收藏的导演；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/collected_lists` | `API Key/JWT` | query:page=1（整数，1–9999）<br>query:limit=48（整数，1–48） | - | 当前用户收藏的清单；需 JavDB 登录 |
+| GET | `/api/v1/javdb/users/review_movies` | `API Key/JWT` | query:status=want_watch<br>query:type=0<br>query:sort_by=create<br>query:order_by=desc<br>query:star（≤8 字符）<br>query:page=1（整数，1–9999）<br>query:limit=48（整数，1–48） | - | 当前用户想看或看过的影片，可用 `star` 筛选评分，需 JavDB 登录 |
 | GET | `/api/v1/javdb/users/recent_viewed` | `API Key/JWT` | - | - | 当前用户最近浏览；需 JavDB 登录 |
-| GET | `/api/v1/javdb/users/{user_id}/reviews` | `API Key/JWT` | path:user_id<br>query:page=1<br>query:limit=24<br>query:sort_by=latest | - | 读取指定 JavDB 用户的评论；可选 JavDB 会话 |
-| GET | `/api/v1/javdb/lists/simple` | `API Key/JWT` | query:movie_id | - | 读取可加入的清单；需 JavDB 登录 |
-| GET | `/api/v1/javdb/lists/related` | `API Key/JWT` | query:movie_id*<br>query:page=1<br>query:limit=15 | - | 读取影片相关清单 |
+| GET | `/api/v1/javdb/users/{user_id}/reviews` | `API Key/JWT` | path:user_id<br>query:page=1（整数，1–9999）<br>query:limit=24（整数，1–50）<br>query:sort_by=latest | - | 读取指定 JavDB 用户的评论；可选 JavDB 会话 |
+| GET | `/api/v1/javdb/lists/simple` | `API Key/JWT` | query:movie_id（1–120 字符） | - | 读取可加入的清单；需 JavDB 登录 |
+| GET | `/api/v1/javdb/lists/related` | `API Key/JWT` | query:movie_id*（1–120 字符）<br>query:page=1（整数，1–9999）<br>query:limit=15（整数，1–15） | - | 读取影片相关清单 |
 | GET | `/api/v1/javdb/lists/{list_id}` | `API Key/JWT` | path:list_id | - | 读取清单详情；需 JavDB 登录 |
-| POST | `/api/v1/javdb/lists/{list_id}/collection` | `API Key/JWT` | path:list_id | JavdbListCollectionPayload<br><small>action=collect/uncollect</small> | 收藏或取消收藏清单；需 JavDB 登录 |
-| POST | `/api/v1/javdb/lists/{list_id}/movie` | `API Key/JWT` | path:list_id | JavdbListMovieActionPayload<br><small>movie_id, action=add/remove</small> | 添加或移除清单影片；需 JavDB 登录 |
-| GET | `/api/v1/javdb/movies/{movie_id}` | `API Key/JWT` | path:movie_id<br>query:from_rankings=false<br>query:fresh_score=false | - | 影片详情需 JavDB 登录，`fresh_score=true` 请求时跳过部分详情缓存/回退 |
-| GET | `/api/v1/javdb/movies/{movie_id}/magnets` | `API Key/JWT` | path:movie_id<br>query:number | - | 读取在线磁链；可选 JavDB 会话 |
+| POST | `/api/v1/javdb/lists/{list_id}/collection` | `API Key/JWT` | path:list_id | [JavdbListCollectionPayload](#javdblistcollectionpayload) | 收藏或取消收藏清单；需 JavDB 登录 |
+| POST | `/api/v1/javdb/lists/{list_id}/movie` | `API Key/JWT` | path:list_id | [JavdbListMovieActionPayload](#javdblistmovieactionpayload) | 添加或移除清单影片；需 JavDB 登录 |
+| GET | `/api/v1/javdb/movies/{movie_id}` | `API Key/JWT` | path:movie_id<br>query:from_rankings=false（布尔）<br>query:fresh_score=false（布尔） | - | 影片详情需 JavDB 登录，`fresh_score=true` 请求时跳过部分详情缓存/回退 |
+| GET | `/api/v1/javdb/movies/{movie_id}/magnets` | `API Key/JWT` | path:movie_id<br>query:number（≤120 字符） | - | 读取在线磁链；可选 JavDB 会话 |
 | POST | `/api/v1/javdb/movies/{movie_id}/comment-resources/sync` | `API Key/JWT` | path:movie_id | - | 提取评论区磁力/ED2K 资源 |
 | GET | `/api/v1/javdb/movies/{movie_id}/comment-resources` | `API Key/JWT` | path:movie_id | - | 读取已提取的评论区资源 |
-| GET | `/api/v1/javdb/movies/{movie_id}/reviews` | `API Key/JWT` | path:movie_id<br>query:page=1<br>query:limit=15 | - | 读取影片评论与相关清单 |
+| GET | `/api/v1/javdb/movies/{movie_id}/reviews` | `API Key/JWT` | path:movie_id<br>query:page=1（整数，1–9999）<br>query:limit=15（整数，1–50） | - | 读取影片评论与相关清单 |
 
 订阅列表接口的 `page`、`page_size` 均为可选，`page` 从 1 开始、`page_size` 范围为 1–100；不传分页参数时保留旧版数组响应，传入后返回 `items/page/page_size/total/total_pages/has_next` 等分页信息。影片订阅列表可用 `sort_by`、`sort_order` 选择排序。评论区资源提取通常先调用 `sync`，再读取对应的 GET 接口。
 
@@ -472,40 +493,40 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 本组全部要求 **JWT**，不能仅使用访问令牌；监控个人账号的登录会话与 Telegram Bot Token 独立。`page` 从 1 开始，`page_size` 默认 20、范围 1–100。界面操作和安全边界见 [TG 监控](TG监控)。
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 说明 |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/telegram-monitor` | `JWT` | - | - | 登录、启用、连接、限流状态及会话、下载器选项；不返回 API Hash 或授权会话 |
-| PUT | `/api/v1/telegram-monitor/account` | `JWT` | - | AccountSettings | 保存应用凭据、手机号及结果通知开关 |
-| PATCH | `/api/v1/telegram-monitor/enabled` | `JWT` | - | MonitorSwitch | 监控总开关，开启前必须已登录 |
-| POST | `/api/v1/telegram-monitor/login/code` | `JWT` | - | AccountSettings（可选） | 请求验证码，返回 request_id |
-| POST | `/api/v1/telegram-monitor/login/verify` | `JWT` | - | LoginCode | 提交验证码或两步验证密码 |
-| POST | `/api/v1/telegram-monitor/logout` | `JWT` | - | LogoutOptions（可选） | 撤销授权并移除会话规则，按选项保留历史与去重 |
-| POST | `/api/v1/telegram-monitor/logout/force` | `JWT` | - | LogoutOptions（可选） | 强制断开并清除本地账号和规则，按选项保留历史与去重；不撤销远端授权 |
+| PUT | `/api/v1/telegram-monitor/account` | `JWT` | - | [AccountSettings](#tg-监控请求体) | 保存应用凭据、手机号及结果通知开关 |
+| PATCH | `/api/v1/telegram-monitor/enabled` | `JWT` | - | [MonitorSwitch](#tg-监控请求体) | 监控总开关，开启前必须已登录 |
+| POST | `/api/v1/telegram-monitor/login/code` | `JWT` | - | [AccountSettings](#tg-监控请求体)（可省略） | 请求验证码，返回 request_id |
+| POST | `/api/v1/telegram-monitor/login/verify` | `JWT` | - | [LoginCode](#tg-监控请求体) | 提交验证码或两步验证密码 |
+| POST | `/api/v1/telegram-monitor/logout` | `JWT` | - | [LogoutOptions](#tg-监控请求体)（可省略） | 撤销授权并移除会话规则，按选项保留历史与去重 |
+| POST | `/api/v1/telegram-monitor/logout/force` | `JWT` | - | [LogoutOptions](#tg-监控请求体)（可省略） | 强制断开并清除本地账号和规则，按选项保留历史与去重；不撤销远端授权 |
 | GET | `/api/v1/telegram-monitor/dialogs` | `JWT` | - | - | 读取当前账号可访问会话 |
-| PUT | `/api/v1/telegram-monitor/channels` | `JWT` | - | ChannelRule | 创建或更新会话规则 |
-| DELETE | `/api/v1/telegram-monitor/channels/{channel_id}` | `JWT` | path:channel_id | - | 移除规则并跳过关联待处理工作 |
-| GET | `/api/v1/telegram-monitor/records` | `JWT` | query:page=1<br>query:page_size=20 | - | 下载处理记录 |
+| PUT | `/api/v1/telegram-monitor/channels` | `JWT` | - | [ChannelRule](#channelrule) | 创建或更新会话规则 |
+| DELETE | `/api/v1/telegram-monitor/channels/{channel_id}` | `JWT` | path:channel_id（整数） | - | 移除规则并跳过关联待处理工作 |
+| GET | `/api/v1/telegram-monitor/records` | `JWT` | query:page=1（整数，≥1）<br>query:page_size=20（整数，1–100） | - | 下载处理记录 |
 | DELETE | `/api/v1/telegram-monitor/records` | `JWT` | - | - | 清空全部可见处理历史，不取消后台任务 |
-| POST | `/api/v1/telegram-monitor/records/{resource_id}/retry` | `JWT` | path:resource_id | - | 仅重试明确失败的下载提交 |
-| GET | `/api/v1/telegram-monitor/resolutions` | `JWT` | query:page=1<br>query:page_size=20<br>query:status=all | - | 取链记录与各状态数量 |
-| POST | `/api/v1/telegram-monitor/resolutions/retry` | `JWT` | - | ResolutionBatchRetry | 按异常、失败、待核实或超时筛选跨页重新取链 |
+| POST | `/api/v1/telegram-monitor/records/{resource_id}/retry` | `JWT` | path:resource_id（整数） | - | 仅重试明确失败的下载提交 |
+| GET | `/api/v1/telegram-monitor/resolutions` | `JWT` | query:page=1（整数，≥1）<br>query:page_size=20（整数，1–100）<br>query:status=all（all / issues / failed / uncertain / timeout / active / resolved / skipped） | - | 取链记录与各状态数量 |
+| POST | `/api/v1/telegram-monitor/resolutions/retry` | `JWT` | - | [ResolutionBatchRetry](#tg-监控请求体) | 按异常、失败、待核实或超时筛选跨页重新取链 |
 | DELETE | `/api/v1/telegram-monitor/resolutions` | `JWT` | - | - | 清空全部可见取链历史 |
-| POST | `/api/v1/telegram-monitor/resolutions/{job_id}/retry` | `JWT` | path:job_id | ResolutionRetry，可省略 | 单条重新取链，保留已取得链接 |
-| POST | `/api/v1/telegram-monitor/resolutions/{job_id}/dismiss` | `JWT` | path:job_id | - | 人工结束待核实请求，允许后续请求继续 |
-| GET | `/api/v1/telegram-monitor/forwards` | `JWT` | query:page=1<br>query:page_size=20 | - | 发布记录 |
+| POST | `/api/v1/telegram-monitor/resolutions/{job_id}/retry` | `JWT` | path:job_id（整数） | [ResolutionRetry](#tg-监控请求体)（可省略） | 单条重新取链，保留已取得链接 |
+| POST | `/api/v1/telegram-monitor/resolutions/{job_id}/dismiss` | `JWT` | path:job_id（整数） | - | 人工结束待核实请求，允许后续请求继续 |
+| GET | `/api/v1/telegram-monitor/forwards` | `JWT` | query:page=1（整数，≥1）<br>query:page_size=20（整数，1–100） | - | 发布记录 |
 | DELETE | `/api/v1/telegram-monitor/forwards` | `JWT` | - | - | 清空全部可见发布历史，不删除目标消息 |
-| POST | `/api/v1/telegram-monitor/forwards/{job_id}/retry` | `JWT` | path:job_id | - | 重试一条发布 |
-| POST | `/api/v1/telegram-monitor/forwards/republish` | `JWT` | - | RepublishForwards | 按当前规则将已发布记录重新发送为新消息，保留旧消息 |
-| POST | `/api/v1/telegram-monitor/channels/{channel_id}/export` | `JWT` | path:channel_id | LtxExportConfirmation | 将该会话已提取链接排队写入本地 LTX |
-| GET | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id<br>query:page=1<br>query:page_size=20 | - | 未精确匹配的单条导出资源 |
-| POST | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id | LtxResourceReview | 修正番号并导出，或删除并排除 |
-| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/auto-export` | `JWT` | path:channel_id | LtxAutoExport | 开关后续资源自动导出 |
-| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/ltx-source` | `JWT` | path:channel_id | LtxAutoExport | 确认/关闭 Jasna LTX 来源；关闭时同时关闭自动导出 |
-| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/resource-source` | `JWT` | path:channel_id | ResourceSource | 确认 none / ltx / ltxjav 来源，单会话只选一个 |
-| PATCH | `/api/v1/telegram-monitor/preferences` | `JWT` | - | MonitorPreferences | 独立保存通知及提取失败重试次数 |
-| POST | `/api/v1/telegram-monitor/login/cancel` | `JWT` | - | LoginRequest | 取消当前登录请求 |
-| POST | `/api/v1/telegram-monitor/login/qr` | `JWT` | - | AccountSettings | 开始扫码登录 |
-| POST | `/api/v1/telegram-monitor/login/qr/status` | `JWT` | - | LoginRequest | 读取扫码状态；按响应继续两步验证 |
+| POST | `/api/v1/telegram-monitor/forwards/{job_id}/retry` | `JWT` | path:job_id（整数） | - | 重试一条发布 |
+| POST | `/api/v1/telegram-monitor/forwards/republish` | `JWT` | - | [RepublishForwards](#tg-监控请求体) | 按当前规则将已发布记录重新发送为新消息，保留旧消息 |
+| POST | `/api/v1/telegram-monitor/channels/{channel_id}/export` | `JWT` | path:channel_id（整数） | [LtxExportConfirmation](#tg-监控请求体) | 将该会话已提取链接排队写入本地 LTX |
+| GET | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id（整数）<br>query:page=1（整数，≥1）<br>query:page_size=20（整数，1–100） | - | 未精确匹配的单条导出资源 |
+| POST | `/api/v1/telegram-monitor/channels/{channel_id}/export-issues` | `JWT` | path:channel_id（整数） | [LtxResourceReview](#tg-监控请求体) | 修正番号并导出，或删除并排除 |
+| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/auto-export` | `JWT` | path:channel_id（整数） | [LtxAutoExport](#tg-监控请求体) | 开关后续资源自动导出 |
+| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/ltx-source` | `JWT` | path:channel_id（整数） | [LtxAutoExport](#tg-监控请求体) | 确认/关闭 Jasna LTX 来源；关闭时同时关闭自动导出 |
+| PATCH | `/api/v1/telegram-monitor/channels/{channel_id}/resource-source` | `JWT` | path:channel_id（整数） | [ResourceSource](#tg-监控请求体) | 确认 none / ltx / ltxjav 来源，单会话只选一个 |
+| PATCH | `/api/v1/telegram-monitor/preferences` | `JWT` | - | [MonitorPreferences](#tg-监控请求体) | 独立保存通知及提取失败重试次数 |
+| POST | `/api/v1/telegram-monitor/login/cancel` | `JWT` | - | [LoginRequest](#tg-监控请求体) | 取消当前登录请求 |
+| POST | `/api/v1/telegram-monitor/login/qr` | `JWT` | - | [AccountSettings](#tg-监控请求体) | 开始扫码登录 |
+| POST | `/api/v1/telegram-monitor/login/qr/status` | `JWT` | - | [LoginRequest](#tg-监控请求体) | 读取扫码状态；按响应继续两步验证 |
 
 普通退出与强制退出都接受可选的 `LogoutOptions`；传 `{}` 或省略对象中的字段时，默认保留取链、发布、处理三类记录及对应去重信息，字段须为 JSON 布尔值。普通退出省略整个请求体也会保留；强制退出省略整个请求体时保留旧版全部清理语义，需要保留历史的客户端应明确发送 `{}` 或三项 `true`。强制退出可在限流或常规注销无法完成时使用，会取消旧账号工作并清除 API ID、API Hash、手机号、授权会话和规则；保留已导出资源、下载器任务和目标消息。取消保留处理记录时也会清除关联 TG 下载日志。退出时保留历史不会恢复已取消的待处理任务；强制退出后的 Telegram 服务端会话需另到设备管理撤销。账号重置期间的旧请求返回“原 TG 账号操作已取消，请重新登录”，调用方不应重放旧账号的写请求。
 
@@ -513,112 +534,112 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 ### R18 数据库与 OTA（9 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/r18/dump/status` | `JWT` | - | - |
-| POST | `/api/v1/r18/dump/import` | `JWT` | - | - |
-| POST | `/api/v1/r18/dump/import-manual` | `JWT` | - | R18 全量数据库上传表单<br><small>file: `.sql.gz` 或 `.gz`</small> |
-| GET | `/api/v1/r18/update-source` | `JWT` | - | - |
-| POST | `/api/v1/r18/update-source/check` | `JWT` | - | - |
-| POST | `/api/v1/r18/update-source/apply` | `JWT` | - | - |
-| POST | `/api/v1/r18/dump/clear` | `JWT` | - | - |
-| POST | `/api/v1/r18/ota/export` | `JWT` | - | - |
-| POST | `/api/v1/r18/ota/publish` | `JWT` | - | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/r18/dump/status` | `JWT` | - | - | 获取本地 R18 版本、行数和当前任务 |
+| POST | `/api/v1/r18/dump/import` | `JWT` | - | - | 检查并按需启动在线全量导入 |
+| POST | `/api/v1/r18/dump/import-manual` | `JWT` | - | [R18 全量数据库上传表单](#文件上传) | 上传压缩数据库并启动导入 |
+| GET | `/api/v1/r18/update-source` | `JWT` | - | - | 获取当前增量更新源状态 |
+| POST | `/api/v1/r18/update-source/check` | `JWT` | - | - | 检查可用增量链，留意基线是否就绪 |
+| POST | `/api/v1/r18/update-source/apply` | `JWT` | - | - | 校验更新源并启动增量导入 |
+| POST | `/api/v1/r18/dump/clear` | `JWT` | - | - | 清空 R18 数据库，检查 `data.cleared` |
+| POST | `/api/v1/r18/ota/export` | `JWT` | - | - | 导出 R18 OTA 包 |
+| POST | `/api/v1/r18/ota/publish` | `JWT` | - | - | 发布 R18 OTA 包 |
 
 ### 任务计划（11 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/tasks/` | `JWT` | - | - |
-| POST | `/api/v1/tasks/` | `JWT` | - | TaskForm<br><small>id, task_name, task_func, task_args, task_cron, thread_count, enable</small> |
-| PUT | `/api/v1/tasks/` | `JWT` | - | TaskForm<br><small>id, task_name, task_func, task_args, task_cron, thread_count, enable</small> |
-| GET | `/api/v1/tasks/funcs` | `JWT` | - | - |
-| POST | `/api/v1/tasks/log/search` | `JWT` | - | TaskLogFilter<br><small>page, page_size, task_func</small> |
-| DELETE | `/api/v1/tasks/log/{log_id}` | `JWT` | path:log_id | - |
-| GET | `/api/v1/tasks/run/{task_id}` | `JWT` | path:task_id | - |
-| GET | `/api/v1/tasks/running` | `JWT` | - | - |
-| GET | `/api/v1/tasks/sections` | `JWT` | - | - |
-| GET | `/api/v1/tasks/stop/{task_id}` | `JWT` | path:task_id | - |
-| DELETE | `/api/v1/tasks/{task_id}` | `JWT` | path:task_id | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/tasks/` | `JWT` | - | - | 列出已配置的任务计划 |
+| POST | `/api/v1/tasks/` | `JWT` | - | [TaskForm](#taskformtaskform) | 新建任务计划并返回保存后的任务 |
+| PUT | `/api/v1/tasks/` | `JWT` | - | [TaskForm](#taskformtaskform) | 按请求体中的 `id` 更新计划并返回任务 |
+| GET | `/api/v1/tasks/funcs` | `JWT` | - | - | 获取可选任务函数和参数 |
+| POST | `/api/v1/tasks/log/search` | `JWT` | - | [TaskLogFilter](#tasklogfiltertasklogfilter) | 筛选执行日志，返回 `total` 和 `items` |
+| DELETE | `/api/v1/tasks/log/{log_id}` | `JWT` | path:log_id（整数） | - | 删除指定执行日志 |
+| GET | `/api/v1/tasks/run/{task_id}` | `JWT` | path:task_id（整数） | - | 立即启动该任务 |
+| GET | `/api/v1/tasks/running` | `JWT` | - | - | 列出正在运行的任务 ID |
+| GET | `/api/v1/tasks/sections` | `JWT` | - | - | 读取任务可选站点版块 |
+| GET | `/api/v1/tasks/stop/{task_id}` | `JWT` | path:task_id（整数） | - | 请求停止任务，可通过 `running` 核对是否结束 |
+| DELETE | `/api/v1/tasks/{task_id}` | `JWT` | path:task_id（整数） | - | 删除该任务计划 |
 
 ### 下载规则（4 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/rules/` | `JWT` | - | - |
-| POST | `/api/v1/rules/` | `JWT` | - | RuleForm<br><small>id, section, category, website, regex, downloader, save_path</small> |
-| PUT | `/api/v1/rules/` | `JWT` | - | RuleForm<br><small>id, section, category, website, regex, downloader, save_path</small> |
-| DELETE | `/api/v1/rules/{rule_id}` | `JWT` | path:rule_id | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/rules/` | `JWT` | - | - | 列出下载规则 |
+| POST | `/api/v1/rules/` | `JWT` | - | [RuleForm](#ruleformruleform) | 新增下载规则并返回保存的规则 |
+| PUT | `/api/v1/rules/` | `JWT` | - | [RuleForm](#ruleformruleform) | 按请求体中的 `id` 修改规则 |
+| DELETE | `/api/v1/rules/{rule_id}` | `JWT` | path:rule_id | - | 删除指定规则 |
 
 ### 下载记录（4 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| POST | `/api/v1/download-log/search` | `JWT` | - | DownloadLogFilter<br><small>page, page_size, start_date, end_date, keyword, resource_types, downloader, source, website, section, status</small> |
-| GET | `/api/v1/download-log/options` | `JWT` | - | - |
-| GET | `/api/v1/download-log/state` | `JWT` | - | - |
-| POST | `/api/v1/download-log/{log_id}/retry` | `JWT` | path:log_id | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/api/v1/download-log/search` | `JWT` | - | [DownloadLogFilter](#downloadlogfilterdownloadlogfilter) | 分页查询下载记录，返回 `items`、`total`、`hasMore` 等 |
+| GET | `/api/v1/download-log/options` | `JWT` | - | - | 列出资源类型、来源和提交状态的可选值 |
+| GET | `/api/v1/download-log/state` | `JWT` | - | - | 返回已接受的提交总数 `download_count` 及分版块统计 `section_count` |
+| POST | `/api/v1/download-log/{log_id}/retry` | `JWT` | path:log_id（整数） | - | 重新提交明确失败的记录，返回 `id`、`status`、`status_label` |
 
 ### 统计（1 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/stats` | `API Key/JWT` | - | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/stats` | `API Key/JWT` | - | - | 直接返回版本、资源数、订阅数与历史统计 |
 
 ### 图片代理（9 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/img-proxy/` | `公开` | query:url*<br>query:referer<br>query:mode<br>query:w<br>query:q<br>query:fmt<br>query:cover_all=false<br>query:javdb_image_policy | - |
-| GET | `/api/v1/img-proxy/bing-wallpaper` | `公开` | - | - |
-| POST | `/api/v1/img-proxy/cache/clear` | `公开` | - | - |
-| GET | `/api/v1/img-proxy/cache/items` | `公开` | query:min_bytes=0<br>query:limit=100 | - |
-| GET | `/api/v1/img-proxy/cache/stats` | `公开` | - | - |
-| GET | `/api/v1/img-proxy/telegram/{cache_key}` | `公开` | path:cache_key | - |
-| GET | `/api/v1/img-proxy/cache/{cache_key}` | `公开` | path:cache_key | - |
-| GET | `/api/v1/img-proxy/login-posters` | `公开` | - | - |
-| GET | `/api/v1/img-proxy/login-posters/{poster_key}` | `公开` | path:poster_key | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/img-proxy/` | `公开` | query:url*<br>query:referer<br>query:mode<br>query:w（整数）<br>query:q（整数）<br>query:fmt<br>query:cover_all=false（布尔）<br>query:javdb_image_policy | - | 代理图片，按参数调整封面尺寸、质量或格式 |
+| GET | `/api/v1/img-proxy/bing-wallpaper` | `公开` | - | - | 获取 Bing 壁纸地址、原始地址和版权信息 |
+| POST | `/api/v1/img-proxy/cache/clear` | `公开` | - | - | 清空图片代理缓存 |
+| GET | `/api/v1/img-proxy/cache/items` | `公开` | query:min_bytes=0（整数）<br>query:limit=100（整数） | - | 按最小字节数和数量上限列出缓存 |
+| GET | `/api/v1/img-proxy/cache/stats` | `公开` | - | - | 查看缓存统计 |
+| GET | `/api/v1/img-proxy/telegram/{cache_key}` | `公开` | path:cache_key | - | 读取已缓存的 Telegram 图片 |
+| GET | `/api/v1/img-proxy/cache/{cache_key}` | `公开` | path:cache_key | - | 按缓存键读取图片 |
+| GET | `/api/v1/img-proxy/login-posters` | `公开` | - | - | 列出登录页海报 |
+| GET | `/api/v1/img-proxy/login-posters/{poster_key}` | `公开` | path:poster_key | - | 读取登录页指定海报图片 |
 
 ### Emby 导航（1 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/emby/link` | `API Key/JWT` | query:target* | - |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/emby/link` | `API Key/JWT` | query:target* | - | 根据请求来源生成 Emby 导航地址，返回 302 |
 
 ### Webhook（13 条）
 
-| 方法 | 路径 | 鉴权 | Path/Query | 请求体 |
-| --- | --- | --- | --- | --- |
-| POST | `/api/webhook/emby` | `Webhook` | - | Emby 事件数据 |
-| GET | `/api/webhook/emby-count` | `API Key/JWT` | - | - |
-| POST | `/api/webhook/emby/actress-completion/cancel` | `API Key/JWT` | - | - |
-| POST | `/api/webhook/emby/actress-completion/preview` | `API Key/JWT` | - | - |
-| POST | `/api/webhook/emby/actress-completion/start` | `API Key/JWT` | - | - |
-| GET | `/api/webhook/emby/actress-completion/status` | `API Key/JWT` | - | - |
-| POST | `/api/webhook/emby/match` | `API Key/JWT` | query:mode=full | - |
-| GET | `/api/webhook/emby/nfo-director-cleanup/directories` | `API Key/JWT` | query:path | - |
-| POST | `/api/webhook/emby/nfo-director-cleanup/start` | `API Key/JWT` | - | NfoDirectorCleanupStartPayload<br><small>mode, directory</small> |
-| GET | `/api/webhook/emby/nfo-director-cleanup/status` | `API Key/JWT` | - | - |
-| POST | `/api/webhook/emby/refresh` | `API Key/JWT` | - | - |
-| GET | `/api/webhook/emby/refresh-status` | `API Key/JWT` | - | - |
-| POST | `/api/webhook/telegram` | `Webhook` | - | Telegram 更新数据 |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/api/webhook/emby` | `Webhook` | - | [JSON 事件对象](#回调鉴权) | 接收 Emby 媒体新增或删除事件，检查 `code` 和 `msg` |
+| GET | `/api/webhook/emby-count` | `API Key/JWT` | - | - | 直接返回选定用户的媒体库统计 `count`，读取异常时也可能为 0 |
+| POST | `/api/webhook/emby/actress-completion/cancel` | `API Key/JWT` | - | - | 请求取消正在进行的演员信息补齐 |
+| POST | `/api/webhook/emby/actress-completion/preview` | `API Key/JWT` | - | - | 预览演员资料补齐范围 |
+| POST | `/api/webhook/emby/actress-completion/start` | `API Key/JWT` | - | - | 启动演员资料补齐，需要启用对应功能并配置 TMDB |
+| GET | `/api/webhook/emby/actress-completion/status` | `API Key/JWT` | - | - | 读取演员资料补齐进度及结果 |
+| POST | `/api/webhook/emby/match` | `API Key/JWT` | query:mode=full | - | 比对已同步媒体与资源，可传 `full` 或 `incremental` |
+| GET | `/api/webhook/emby/nfo-director-cleanup/directories` | `API Key/JWT` | query:path | - | 浏览可选的 NFO 目录 |
+| POST | `/api/webhook/emby/nfo-director-cleanup/start` | `API Key/JWT` | - | [NfoDirectorCleanupStartPayload](#nfodirectorcleanupstartpayloadnfodirectorcleanupstartpayload)（可省略） | 启动导演标签清理，直接修改 NFO 时需指定目录 |
+| GET | `/api/webhook/emby/nfo-director-cleanup/status` | `API Key/JWT` | - | - | 读取导演标签清理进度及结果 |
+| POST | `/api/webhook/emby/refresh` | `API Key/JWT` | - | - | 从 Emby 同步媒体并启动全量匹配 |
+| GET | `/api/webhook/emby/refresh-status` | `API Key/JWT` | - | - | 获取媒体同步与匹配进度 |
+| POST | `/api/webhook/telegram` | `Webhook` | - | [JSON 事件对象](#回调鉴权) | 接收 Telegram Update 对象，停用或轮询模式下会忽略回调 |
 
 ### 图片响应头
 
-以下六个图片路径还支持 `HEAD`，可以查询状态码、内容类型等响应头。同一路径的鉴权及查询参数见对应的 `GET` 行。
+以下六个图片路径还支持 `HEAD`，可以查询状态码、内容类型等响应头。请求参数与同路径的 `GET` 相同，不返回图片正文。
 
-| 方法 | 路径 | 鉴权 |
-| --- | --- | --- |
-| HEAD | `/api/v1/actors/{actor_id}/image` | `公开` |
-| HEAD | `/api/v1/articles/javdb-gallery/image` | `API Key/JWT` |
-| HEAD | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` |
-| HEAD | `/api/v1/articles/r18-gallery/still` | `API Key/JWT` |
-| HEAD | `/api/v1/articles/{tid}/cover` | `API Key/JWT` |
-| HEAD | `/api/v1/articles/{tid}/image` | `API Key/JWT` |
+| 方法 | 路径 | 鉴权 | Path/Query | 请求体 | 用途与结果 |
+| --- | --- | --- | --- | --- | --- |
+| HEAD | `/api/v1/actors/{actor_id}/image` | `公开` | path:actor_id<br>query:tag<br>query:image_type=Primary<br>query:image_index（整数） | - | 只返回演员图片的响应头 |
+| HEAD | `/api/v1/articles/javdb-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:position=0（整数） | - | 只返回JavDB 剧照的响应头 |
+| HEAD | `/api/v1/articles/r18-gallery/image` | `API Key/JWT` | query:number*<br>query:source_url*<br>query:kind=gallery<br>query:position=0（整数）<br>query:high_resolution=false（布尔） | - | 只返回R18 主图的响应头 |
+| HEAD | `/api/v1/articles/r18-gallery/still` | `API Key/JWT` | query:number*<br>query:source_url* | - | 只返回R18 剧照的响应头 |
+| HEAD | `/api/v1/articles/{tid}/cover` | `API Key/JWT` | path:tid（整数） | - | 只返回资源封面的响应头 |
+| HEAD | `/api/v1/articles/{tid}/image` | `API Key/JWT` | path:tid（整数）<br>query:source_url*<br>query:role=preview<br>query:position=0（整数） | - | 只返回资源图片的响应头 |
 
 ## 请求体模型速查
 
-下面列出目录中使用的主要 JSON、表单和文件请求体。字段没有标注默认值时为必填；字段名与当前 API 保持一致。
+按目录中的模型名查找 JSON、表单和文件字段。「必填」表示请求校验要求，部分操作还需要满足表格下方的业务条件。可选字段可省略，只有类型允许 `null` 时才传 `null`。
 
 ### ActorBulkDeleteItem（嵌套项）
 
@@ -633,7 +654,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | --- | --- | --- | --- |
 | `mapping_id` | integer | 是 | |
 | `source_names` | string[] | 是 | |
-| `source_ids` | string[] | 否 | |
+| `source_ids` | string[] | 否 | `[]` |
 | `target_name` | string | 是 | |
 | `target_id` | string | 否 | |
 
@@ -652,7 +673,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `fetch_avatar` | boolean | 否 | `true` |
 | `update_tmdb_id` | boolean | 否 | `true` |
 | `fetch_bio` | boolean | 否 | `true` |
-| `avatar_sources` | string[]，值为 `tmdb` 或 `gfriends` | 否 | |
+| `avatar_sources` | string[]，值为 `tmdb` 或 `gfriends` | 否 | `["tmdb","gfriends"]` |
 
 ### ActorDeletePayload（`ActorDeletePayload`）
 
@@ -672,7 +693,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | --- | --- | --- | --- |
 | `mapping_id` | integer | 是 | |
 | `source_names` | string[] | 是 | |
-| `source_ids` | string[] | 否 | |
+| `source_ids` | string[] | 否 | `[]` |
 | `target_name` | string | 是 | |
 | `target_id` | string | 否 | |
 
@@ -697,7 +718,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `overwrite_avatar` | boolean | 否 | `true` |
 | `overwrite_tmdb_id` | boolean | 否 | `true` |
 | `overwrite_bio` | boolean | 否 | `true` |
-| `avatar_sources` | string[] | 否 | `['tmdb','gfriends']` |
+| `avatar_sources` | string[] | 否 | `["tmdb","gfriends"]` |
 
 ### ActorRenamePayload（`ActorRenamePayload`）
 
@@ -764,23 +785,23 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 | `state_token` | string | 是 | |
 | `credential` | string | 是 | |
 
-### 演员映射 XML 上传表单（`Body_import_actor_mapping_api_v1_database_actor_import_post`）
+### 演员映射 XML 或页面 ID JSON 上传表单（`Body_import_actor_mapping_api_v1_database_actor_import_post`）
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `file` | string | 是 | |
+| `file` | 文件 | 是 | |
 
 ### 设置备份上传表单（`Body_import_all_settings_api_v1_database_settings_import_post`）
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `file` | string | 是 | |
+| `file` | 文件 | 是 | |
 
 ### 资源文件上传表单（`Body_import_excel_api_v1_articles_import_excel_post`）
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `file` | string | 是 | |
+| `file` | 文件 | 是 | |
 
 ### 二次验证表单（`Body_login_2fa_api_v1_users_login_2fa_post`）
 
@@ -847,7 +868,7 @@ R18 数据库与 OTA 接口均要求 JWT。先调用 `GET /api/v1/r18/dump/statu
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `avatar` | string | 是 | |
+| `avatar` | 文件 | 是 | |
 
 ### DownloadLogFilter（`DownloadLogFilter`）
 
@@ -1022,18 +1043,21 @@ Cron 模式忽略 `daily_check_times` 和 `interval_minutes`，排行榜、TOP 2
 
 ### JavDB 请求体模型
 
-以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅106-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
+以下模型用于 [JavDB 在线资源与订阅](#javdb-在线资源与订阅107-条) 接口。没有特别说明时，JSON 使用 `application/json`；字段名和枚举值与当前后端保持一致。
 
 #### JavdbLoginPayload
 
 | 字段 | 类型 | 必填 | 默认值 |
 | --- | --- | --- | --- |
-| `username` | string | 是 | |
-| `password` | string | 是 | |
-| `captcha_key` | string | 是 | |
-| `captcha` | string | 是 | |
+| `username` | string，1–120 字符 | 是 | |
+| `password` | string，1–512 字符 | 是 | |
+| `captcha_key` | string，最多 512 字符 | 登录时必填 | `""` |
+| `captcha` | string，最多 32 字符 | 登录时必填 | `""` |
 
-先调用 `/api/v1/javdb/account/login/captcha` 获取 `captcha_key` 和图片，填写图片中的验证码后提交登录。图片为 `data:` URL。验证码无效或过期时，需要重新获取验证码再提交。
+1. Avdb 首次启动会自动注册 JavDB App 设备。此前使用网页登录的用户需重新登录一次。
+2. 发送无请求体的 `POST /api/v1/javdb/account/login/captcha`。将 `data.image` 作为 `data:` URL 显示，保留原始 `data.captcha_key`，有效秒数为 `data.expires_in`。
+3. 在同一实例上用 `POST /api/v1/javdb/account/login` 提交四个字段。验证码两项在模型中默认空字符串，实际登录会拒绝空值。若过期或更换服务地址，请重新取码。
+4. 登录后用 `GET /api/v1/javdb/account` 查看 `data.logged_in`。切换账号验证失败时会保留原账号。登录错误也可能以 HTTP 200 和非零 `code` 返回，请先读取 `message`。
 
 #### JavdbAuthorizationLoginPayload
 
@@ -1443,7 +1467,21 @@ Content-Type: application/json
 
 接口需要已启用 Emby 演员信息补齐和有效 TMDB API Key。成功后返回后台任务快照；任务会处理启动时取得的全部无头像演员，不会因为网页当前页变化而改变目标范围。
 
+### 按番号查本地资源
+
+~~~bash
+curl -fsSG "$AVDB_BASE_URL/api/v1/articles/torrents" \
+  -H "X-API-Key: $AVDB_API_TOKEN" \
+  --data-urlencode 'num=ABP-001'
+~~~
+
+`num` 按番号检索。要在番号和标题中做包含匹配，改传 `keyword`。两者都省略时返回 422，同时传入时优先使用 `num`。该接口不分页，建议使用明确的查询词。
+
+成功时 `data` 为数组，无匹配时为空数组。每项的 `id` 对应资源接口中的 `tid`，`number` 为番号，`website`、`section` 为来源和版块，`size_bytes` 为文件大小，`download_url` 为原始下载链接，`preview_image` 为预览图。此查询不会提交下载。
+
 ### 资源搜索
+
+需要按站点、下载状态或入库情况筛选时，使用登录 JWT 发送 JSON。下面的请求每页返回 20 条，按 `data.hasMore` 判断是否继续翻页。
 
 ~~~bash
 curl -X POST "$AVDB_BASE_URL/api/v1/articles/search" \
@@ -1484,6 +1522,8 @@ curl -G "$AVDB_BASE_URL/api/v1/javdb/search" \
 
 ### 手动提交磁链
 
+以下是会向下载器提交任务的写入示例。请替换为自己的有效链接和已配置的 115 目录 CID。路径中的 `manul` 是实际拼写。
+
 ~~~bash
 curl -X POST "$AVDB_BASE_URL/api/v1/articles/download/raw/manul" \
   -H "X-API-Key: $AVDB_API_TOKEN" \
@@ -1491,18 +1531,38 @@ curl -X POST "$AVDB_BASE_URL/api/v1/articles/download/raw/manul" \
   -d '{
     "magnet": "magnet:?xt=urn:btih:...",
     "downloader": "115",
-    "save_path": "/影视/AV视频"
+    "save_path": "YOUR_115_DIRECTORY_CID"
   }'
 ~~~
 
+### JavDB 正片播放
+
+1. 调用 `GET /api/v1/javdb/movies/{movie_id}/play`，可选的 `source_id` 为正整数。服务端需保存有效 JavDB 账号，能否播放取决于该账号的上游权限。
+2. 取返回的播放 URL。以 `/api/v1/javdb/playback/` 开头的地址属于当前实例，按返回值原样使用。主清单地址有效期最长 15 分钟，子资源地址最长 8 小时。重启、切换账号或镜像地址及上游失效都可能使其提前过期。
+3. 请求 Avdb 本机清单和分片都要带访问令牌或 JWT。相对路径按当前清单地址解析。分片支持单个字节范围，例如 `Range: bytes=0-65535`。仅向 Avdb 发送凭据，外部 CDN 地址不要附加任何 Avdb 请求头。
+4. 地址过期返回 404 时重新获取播放地址。预告片通过 `preview.m3u8` 和 `preview/assets` 读取，使用各自返回的清单与子链接。
+
 ### Emby 播放
 
-播放链路依赖 Avdb 已配置的 Emby。受保护的 `.../emby-stream/link` 先返回短期播放会话 URL；随后使用返回的 URL 访问公开的流、文件或 HLS 路由。不要把 Emby API Key 拼进外部 URL。
+以 `/api/v1/articles/{tid}` 或 `/api/v1/articles/emby-items/{emby_item_id}` 为前缀，按来源选用其中之一。两组接口的凭据规则相同。
 
-### Webhook
+| 方式 | 操作与响应 |
+| --- | --- |
+| 读取详情 | `emby-items/{emby_item_id}/detail` 会校验访问令牌或 JWT。`emby-meta` 用于读取标题、演员与简介。 |
+| 原始视频 | 带访问令牌或 JWT 请求 `GET …/emby-stream/link`，取得 `data.url` 和 `data.expires_at`。播放器可直接使用返回的 `sid` 链接。直接请求 `…/emby-stream` 也可带访问令牌或 JWT。兼容带 `tid`、`sig`、`exp` 的有效签名请求。 |
+| 兼容播放 | 视频流可带 `mode=compatible`。HLS 播放先带访问令牌或 JWT 请求 `GET …/emby-hls/master.m3u8`，再按清单中的 `sid` 与 `asset` 获取子清单或分片。兼容播放可传 `play_session_id` 标识同一会话。 |
+| 续播与错误 | 流与分片可带 `Range` 请求头，按实际返回的 200 或 206 读取。STRM 原始播放可能返回 307。播放会话闲置超过 30 分钟会失效，收到 401 时重新获取播放链接或主清单。 |
 
-- Emby 将事件发送到 `POST /api/webhook/emby`。服务端校验配置的 Webhook 密钥，也接受有效的 Avdb API Key 或登录 JWT。密钥与局域网例外设置见 [Emby 的 Webhook 安全设置](设置-Emby#webhook-安全设置)。
-- `POST /api/webhook/telegram`：路由不使用 Avdb `X-API-Key`；如果 Telegram 配置了 `webhook_secret`，必须发送 `X-Telegram-Bot-Api-Secret-Token`，否则返回 `401`。
+### 运行日志流
+
+单次读取 `GET /api/v1/config/system-runtime-log` 需要 JWT。持续订阅 `GET /api/v1/config/system-runtime-log/stream` 时，访问令牌和 JWT 均可。两者都可用 `lines` 指定最近的日志行数，默认 1000。
+
+SSE 的每个 `data:` 是 JSON 对象。`type=snapshot` 时用 `content` 替换显示内容，`lines` 表示实际行数，`truncated` 表示是否截断。`type=heartbeat` 只用于保活，`type=error` 时查看 `message`。反向代理应避免缓冲此连接，分享日志前请移除凭据。
+
+### 回调鉴权
+
+- Emby 将事件发送到 `POST /api/webhook/emby`。请求体为 JSON 事件对象。可通过 `X-Emby-Webhook-Secret` 或 `X-Webhook-Secret` 传递配置的密钥，也接受有效的 Avdb 访问令牌或登录 JWT。密钥与局域网例外设置见 [Emby 的 Webhook 安全设置](设置-Emby#webhook-安全设置)。
+- 将 Telegram Update 作为 JSON 对象发送至 `POST /api/webhook/telegram`。启用 Webhook 模式并配置 `webhook_secret` 后，必须发送匹配的 `X-Telegram-Bot-Api-Secret-Token`，否则返回 401。关闭功能或使用轮询时，回调会被忽略。
 - 其它 `/api/webhook/emby/...` 控制接口均标为 `API Key/JWT`，包括刷新、匹配、演员资料补齐和导演 NFO 清理。
 
 ## 安全与限制
@@ -1514,7 +1574,7 @@ curl -X POST "$AVDB_BASE_URL/api/v1/articles/download/raw/manul" \
 - 资源、演员、Emby 媒体库和播放接口的可用性取决于当前配置、Emby 地址、媒体库、上游权限和网络连通性。
 - 变更接口的成功响应只表示 Avdb 接受了操作；涉及 Emby 人物或媒体关系的自动化程序应重新读取目标数据确认实际结果。
 
-## 与代码的对应关系
+## 升级后核对接口
 
 升级后若接口变化，请检查实例的 `/openapi.json`、访问令牌页面的动态开放接口列表和本页。
 

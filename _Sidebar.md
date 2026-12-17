@@ -22,7 +22,6 @@
 
 - [安装、配置与计划任务](Emby插件)
 - [网页功能与权限](Magic-Tools-网页功能与权限)
-- [插件接口参考](Magic-Tools-接口参考)
 
 ### 控制中心
 
@@ -33,7 +32,10 @@
 
 ### API 接口
 
-- [API 接口](API接口)
+- [Avdb 接口目录](API接口#接口目录)
+- [鉴权与调用示例](API接口)
+- [Magic Tools 接口](Magic-Tools-接口参考)
+- [NGi 接口与权限](https://github.com/li-peifeng/NGi/wiki/API接口)
 
 ### 设置中心
 

@@ -1,41 +1,96 @@
 # Magic Tools 插件接口参考
 
-以下接口由 **Emby 服务器**上的 Magic Tools `2026.12.12.236` 提供。使用部署实例的 Emby 地址和该服务器认可的身份。Avdb 服务地址与 API Key、NGi 专用联动密钥均在插件设置中单独配置。[插件设置](Emby插件#第一次配置) · [Avdb 应用 API](API接口)
+本页列出 **Magic Tools `2026.12.12.236`** 在 **Emby 服务器**上提供的全部 16 个接口，按请求方法和路径分别计数。Avdb 应用接口见 [Avdb API](API接口)，直接向 NGi 提交任务或查询番号见 [NGi API](https://github.com/li-peifeng/NGi/wiki/API接口)。
+
+[网页和客户端](#网页和客户端) · [管理员联动](#管理员联动) · [STRM 示例](#strm-结果怎么读) · [人物转移](#人物转移请求体) · [删除与提交结果](#处理写入结果)
+
+## 调用约定
+
+- 表中路径接在 **Emby API 基础地址**后。如果部署使用 `/emby` 或反向代理前缀，把它保留在基础地址中。请勿追加 Emby Web 的 `/web/index.html`。
+- 标注「登录」的接口使用当前 Emby 会话，例如请求头 `X-Emby-Token: <Emby 用户令牌>`。管理员接口需有 Emby 管理权限。插件访问 Avdb 或 NGi 所需的密钥在 [插件设置](Emby插件#第一次配置) 中填写，无需由客户端转发。
+- 将 `{Id}` 或 `{ItemId}` 整段替换为对应 Emby 项目的数字 ID 或 GUID。人物转移请求体内的人物 ID 必须是正整数。提交 JSON 时设置 `Content-Type: application/json`，查询字符串中的姓名、路径应进行 URL 编码。
+
+例如，设置环境变量 `EMBY_BASE_URL` 和 `EMBY_TOKEN` 后，可先读取当前用户的功能配置。
+
+```bash
+curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" \
+  "${EMBY_BASE_URL%/}/Plugins/AvdbMagicTools/Client/Config"
+```
+
+检查 `PluginVersion` 确认 Emby 实际加载的版本。要判断是否展示「使用 NGi 刮削」，读取 `Features.NgiScrape`。`Enabled: true` 仅表示插件已加载。
 
 ## 网页和客户端
 
-| 方法 | 路径 | 权限与返回 |
-| --- | --- | --- |
-| GET | `/Plugins/AvdbMagicTools/Client/Config` | 登录 Emby。返回插件版本、客户端协议版本、当前账户可用的功能及显示参数。 |
-| GET | `/Plugins/AvdbMagicTools/Client/Script` | 登录 Emby。为使用此入口的客户端提供网页脚本。 |
-| GET | `/magictools/static/magic-tools.js` | 公开静态脚本。用户登录后，脚本用当前 Emby 身份读取功能配置。 |
-| GET | `/Plugins/AvdbMagicTools/Client/ActorStills` | 登录 Emby。用查询参数 `Name` 指定演员完整姓名，返回匹配名、来源及写真列表。 |
-| GET | `/magictools/resource/actor-still` | 网页图片资源。使用写真列表生成的地址，插件校验图源并通过 Emby 同源地址提供图片。 |
-| GET | `/Plugins/AvdbMagicTools/Client/ActorStillsImage` | 已部署的旧客户端使用的写真图片入口，沿用相同来源校验。 |
-| GET | `/Plugins/AvdbMagicTools/Items/{ItemId}/ExtraFanart` | 登录 Emby。核对项目可见性和插件媒体库范围，返回附加背景图索引和图片标记。开启相应图片功能时，访问可触发后台补图，`Pending` 表示仍在处理。 |
-| GET | `/Plugins/AvdbMagicTools/Items/{ItemId}/JavdbRating` | 登录 Emby。可为当前用户可见的视频启动评分同步，返回 `Number`、`CommunityRating`、`Pending`、`Updated` 和 `Reason`。 |
+| 方法 | 路径 | 权限及输入 | 返回与用途 |
+| --- | --- | --- | --- |
+| GET | `/Plugins/AvdbMagicTools/Client/Config` | 登录，无参数 | JSON 含 `Enabled`、`PluginVersion`、`ClientApiVersion`、`MinLoaderVersion`，以及当前账户的功能开关 `Features` 和显示设置 `Settings`。 |
+| GET | `/Plugins/AvdbMagicTools/Client/Script` | 登录，无参数 | 兼容旧客户端的功能脚本，类型为 `application/javascript`。 |
+| GET | `/magictools/static/magic-tools.js` | 公开，无参数 | 当前网页的完整静态脚本，类型为 `application/javascript`。脚本在用户登录后读取功能配置。 |
+| GET | `/Plugins/AvdbMagicTools/Client/ActorStills` | 登录，查询参数 `Name` 必填，使用 Emby 人物的完整姓名 | `MatchedName` 为命中名，`Source` 为来源或状态，`Items[]` 含 `Thumbnail`、`Original` 和可为空的 `Width`、`Height`。 |
+| GET | `/magictools/resource/actor-still` | 公开，查询参数 `Path` 必填，使用写真列表生成的地址 | 插件校验图源并返回图片文件。直接使用上一步的 `Thumbnail` 或 `Original` 即可，地址中已包含编码后的 `Path`。 |
+| GET | `/Plugins/AvdbMagicTools/Client/ActorStillsImage` | 公开，查询参数 `Path` 必填 | 旧客户端兼容入口，执行相同的图源校验并返回图片文件。 |
+| GET | `/Plugins/AvdbMagicTools/Items/{ItemId}/ExtraFanart` | 登录，路径填可见的媒体项目 ID | 返回 `ItemId`、`Images[]` 中的 `ImageIndex` 和 `ImageTag`，以及 `Pending`。开启补图后，读取可能触发后台写入图片。 |
+| GET | `/Plugins/AvdbMagicTools/Items/{ItemId}/JavdbRating` | 登录，路径填可见的视频项目 ID | 可启动评分同步，返回 `ItemId`、`Number`、`CommunityRating`、`Pending`、`Updated` 和 `Reason`。 |
 
-网页遇到 `Pending` 时会再次检查结果。`JavdbRating` 若返回 `feature_disabled`，检查「主题 & UI → 启用 JavDB 评分同步」。`provider_number_missing` 表示作品番号无法确认，`avdb_not_configured` 表示缺少有效的 Avdb 服务连接。
+- 写真列表为空时检查 `Source`。`invalid-request` 表示缺少姓名，`disabled` 表示 Avdb 地址未配置或无效，`empty` 表示未找到可用图片，`error` 表示取图索引失败。
+- 读取剧照时，项目不存在或当前用户不可见均可能显示找不到项目。剧照功能关闭、媒体库未选中或项目不是视频时，`Images` 可能为空。
+- `Pending` 为真时可稍后再查。`Updated` 为真时可刷新 Emby 详情。评分为空时保留原显示值。若 `Reason` 为 `feature_disabled`，检查「主题 & UI → 启用 JavDB 评分同步」。`provider_number_missing` 表示作品番号无法确认，`avdb_not_configured` 表示缺少有效的 Avdb 服务连接。
 
 ## 管理员联动
 
-| 方法 | 路径 | 输入与用途 |
-| --- | --- | --- |
-| POST | `/Plugins/AvdbMagicTools/Items/AdditionalParts/Ids` | 提供至少一个有效媒体库 ID 的 `LibraryIds`，可加正整数 `PersonIds`。返回该范围内附加分段去重后的数字 `ItemIds`。 |
-| POST | `/Plugins/AvdbMagicTools/Items/StrmOriginalSizes` | `ItemIds` 接受 1–500 个数字 ID 或 GUID。返回各项目可验证的原片大小和状态。 |
-| POST | `/Plugins/AvdbMagicTools/Items/{Id}/NgiScrape` | 传 Emby 视频项目 ID。服务器解析主视频及已登记分段、映射路径后提交 NGi。读取 `Accepted`、`Message` 判断受理结果。 |
-| POST | `/Plugins/AvdbMagicTools/Items/{ItemId}/TransferPerson` | 提供 `SourcePersonIds` 和 `TargetPersonId`，在指定作品中转移同名人物的出演关联。查看 `Changed`、`Verified` 及写回后的关联状态。 |
-| POST | `/Plugins/AvdbMagicTools/Items/{ItemId}/TransferActorAlias` | 转移不同艺名时提供 `SourceNames`、`TargetPersonId`、`TargetName` 和 `ExpectedCredits`。操作前核对原署名，完成后复核其他演员、角色及目标署名。 |
-| POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeletePerson` | 仅接受一个实际的 Emby 人物项目，成功后移除人物记录。媒体源文件保留。 |
-| GET | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 「深度删除」已开启并设置允许目录时，预览要删除的文件。返回 `Files` 和该清单的 `Revision`。 |
-| POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 管理员核对并确认预览清单后提交其 `Revision`。响应的 `DeletedFiles` 和 `Message` 说明已完成的操作或中止原因。 |
+下表 8 个接口均需 Emby 管理员权限。路径参数以外的字段放在 JSON 请求体中。
+
+| 方法 | 路径 | 输入 | 返回与用途 |
+| --- | --- | --- | --- |
+| POST | `/Plugins/AvdbMagicTools/Items/AdditionalParts/Ids` | `LibraryIds` 为至少含一个有效媒体库 ID 的字符串数组，可填数字 ID 或 GUID。`PersonIds` 为可选的正整数数组 | 返回附加分段去重后的数字 `ItemIds`。`PersonIds` 省略或为空时扫描所选媒体库全部附加分段。 |
+| POST | `/Plugins/AvdbMagicTools/Items/StrmOriginalSizes` | `ItemIds` 为 1–500 个数字 ID 或 GUID 构成的字符串数组 | 返回 `Version` 和逐项大小、番号及状态 `Items`。[结果说明](#strm-结果怎么读) |
+| POST | `/Plugins/AvdbMagicTools/Items/{Id}/NgiScrape` | 路径填单个 Emby 视频 ID，无需请求体 | 服务器解析主视频及已登记分段、映射路径后提交 NGi。读取 `Accepted`、`Message` 判断受理结果。 |
+| POST | `/Plugins/AvdbMagicTools/Items/{ItemId}/TransferPerson` | 路径填作品 ID。必填 `SourcePersonIds` 和 `TargetPersonId` | 转移同名人物关联，返回 `Changed`、`Verified` 及写回后的关联状态。[请求示例](#人物转移请求体) |
+| POST | `/Plugins/AvdbMagicTools/Items/{ItemId}/TransferActorAlias` | 路径填作品 ID。必填 `SourceNames`、`TargetPersonId`、`TargetName` 和 `ExpectedCredits` | 核对原署名后转移不同艺名，返回字段与 `TransferPerson` 相同。[请求示例](#人物转移请求体) |
+| POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeletePerson` | 路径填单个 Emby 人物 ID，无需请求体 | 删除指定人物记录，成功时无响应正文，保留媒体源文件。 |
+| GET | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 路径填允许删除的 STRM 或软链接视频 ID | 预览待删除文件列表 `Files` 和对应的 `Revision`。须已启用深度删除且原片位于允许目录内。 |
+| POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 同一视频 ID，并提交已确认预览的 `Revision` 字符串 | **实际删除文件**。读取 `DeletedFiles` 和 `Message` 确认已删除文件及中止原因。 |
 
 ### STRM 结果怎么读
 
-相同项目 ID 会合并。每个作品的 `FileSizes` 使用字节，多个版本分别取值、去重并从小到大排序。如果要查一组分段，使用对应分段各自的项目 ID。NFO 中可确认唯一番号时才填入 `Number`。找不到有效大小时查看 `Status`。Avdb 的入库标记使用媒体库内番号。[原片校验及状态表](Emby插件#strm-原片大小接口)
+用管理员身份查询两个项目时，请将示例 ID 换为目标 Emby 服务器中的项目 ID。
+
+```bash
+curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" -H 'Content-Type: application/json' \
+  --data '{"ItemIds":["123","456"]}' \
+  "${EMBY_BASE_URL%/}/Plugins/AvdbMagicTools/Items/StrmOriginalSizes"
+```
+
+返回 `Version: 1` 和 `Items`。相同项目 ID 会合并。用 `ItemId` 对照输入，`FileSizes` 使用字节，多个版本分别取值、去重并从小到大排序。如果要查一组分段，使用对应分段各自的项目 ID。NFO 中可确认唯一番号时才填入 `Number`。找不到有效大小时查看 `Status`。Avdb 的入库标记使用媒体库内番号。[原片校验及状态表](Emby插件#strm-原片大小接口)
+
+### 人物转移请求体
+
+以下 ID 和姓名仅示意数据结构。两个接口都会写入作品署名，请先核对作品、全部来源人物及要保留的目标人物。至少需要一个来源，目标 ID 不能出现在来源中。
+
+同名人物使用 `TransferPerson`，`SourcePersonIds` 为正整数数组。
+
+```json
+{"SourcePersonIds":[101,102],"TargetPersonId":103}
+```
+
+不同艺名使用 `TransferActorAlias`。`SourceNames` 按来源人物 ID 对应当前姓名，`TargetName` 填目标人物当前姓名。`ExpectedCredits` 提交该作品操作前的完整署名列表，含每项的 ID、姓名、类型和角色。下例假设该片原有一位演员和一位导演。
+
+```json
+{
+  "SourceNames": {"101": "旧艺名"},
+  "TargetPersonId": 103,
+  "TargetName": "新艺名",
+  "ExpectedCredits": [
+    {"Id": 101, "Name": "旧艺名", "Type": "Actor", "Role": ""},
+    {"Id": 202, "Name": "导演甲", "Type": "Director", "Role": ""}
+  ]
+}
+```
+
+结果中 `ItemId`、`SourcePersonIds`、`TargetPersonId` 标明操作范围，`SourcePersonName` 和 `TargetPersonName` 分别为首个来源和目标的姓名。`SourceRelationsBefore` 和 `TargetRelationsBefore` 是操作前的关联数。`Changed` 表示是否改动，`Verified` 表示是否已复核，`SourcePresentAfter` 和 `TargetPresentAfter` 表示写回后对应关联是否仍存在。遇到署名变化时，请回到[演员管理](演员管理)重新检测后再操作。
 
 ### 处理写入结果
 
-如需仅凭番号获取影片资料，请直接向 NGi 的网页端口发送 `POST /api/integrations/metadata/scrape`，使用 NGi 单独生成的番号刮削密钥。插件的 `NgiScrape` 接口接收 Emby 项目 ID，用于提交文件任务。[NGi 番号刮削 API（PRO）](https://github.com/li-peifeng/NGi/wiki/番号刮削API)
-
-NGi 返回已受理后，可到 NGi 的手动任务和刮削记录查看完成情况。连接超时或返回值无法确认时，先查已创建的任务。演员合并遇到署名变化时，回到演员管理重新检测，读取最新人物和作品后再操作。深度删除清单发生变化时需重新预览并确认，再核对实际删除结果。[NGi 刮削联动](Emby插件#ngi-刮削联动) · [演员管理](演员管理) · [深度删除](Emby插件#深度删除)
+- **NGi 刮削**　`Accepted` 为真表示 NGi 已受理。到 NGi 的手动任务和刮削记录查看完成情况。连接超时或返回值无法确认时，先查已创建的任务，再决定是否重试。[NGi 刮削联动](Emby插件#ngi-刮削联动)
+- **仅凭番号查询**　向 NGi 网页端口发送 `POST /api/integrations/metadata/scrape`，使用有「番号刮削」权限的 NGi API Key 或已有的番号专用密钥。[NGi 番号刮削 API（PRO）](https://github.com/li-peifeng/NGi/wiki/番号刮削API)
+- **深度删除**　先用 GET 预览并逐个确认文件，再用 POST 提交同一项目的 `Revision`。清单变化时需重新预览。执行中止时可能已有文件被删除，请核对 `DeletedFiles`、`Message` 和 Emby 日志，避免直接重复提交。[深度删除](Emby插件#深度删除)
