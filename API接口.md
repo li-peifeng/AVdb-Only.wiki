@@ -1,8 +1,8 @@
 # API 接口
 
-本页适用于 [Avdb 20261217-0921](https://github.com/li-peifeng/Avdb-OTA/releases/tag/20261217-0921)，共注册 **366 组 HTTP 方法与路径**，其中 359 组常规接口、6 组图片 `HEAD` 接口，另有 1 组已停用的兼容入口 `cleanup-zero`。每行列出鉴权、参数、请求体、用途及结果。点击请求体名称可查看字段，查找路径时保留末尾的 `/`。
+本页适用于 [Avdb Python 版 20261217-0921](https://github.com/li-peifeng/Avdb-OTA/commit/913b820c9af84353621b5f9a74b2c83b4bc3cc91)，共注册 **366 组 HTTP 方法与路径**，其中 359 组常规接口、6 组图片 `HEAD` 接口，另有 1 组已停用的兼容入口 `cleanup-zero`。每行列出鉴权、参数、请求体、用途及结果。点击请求体名称可查看字段，查找路径时保留末尾的 `/`。
 
-> 本版需先更新到 `20261217-0921` 或更高版本的 Docker 镜像。详见[镜像自更新](镜像自更新)。Emby 插件的接口由 Emby 提供，单独列在 [Magic Tools 接口参考](Magic-Tools-接口参考)。
+> 此页保留旧版接口供查阅。Go 版更新请看[镜像自更新](镜像自更新)。Emby 插件的接口由 Emby 提供，单独列在 [Magic Tools 接口参考](Magic-Tools-接口参考)。
 
 ## 快速入口
 

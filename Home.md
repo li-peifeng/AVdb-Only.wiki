@@ -15,7 +15,7 @@
 
 > Emby 插件当前版本为 [Magic Tools `2026.12.12.236`](Emby插件#当前版本与适用范围)，修复 Emby Web 打开影片较多的标签时页面可能长时间卡住的问题。
 
-> **`leolitaly/avdb:latest` 已切换为 Go 正式版 `20261219-2312`。** 旧版用户请先停止服务并备份完整数据，再用副本完成[首次迁移](安装与部署#从旧版迁移到-go-版)。暂不迁移请固定 `leolitaly/avdb:20261217-0921`。旧版应用内更新无法切换到 Go 版。[Go 版更新说明](镜像自更新)
+> **`leolitaly/avdb:latest` 和 [GitHub Latest](https://github.com/li-peifeng/Avdb-OTA/releases/latest) 均提供 Go 正式版。** 旧版 Go 只检查预发布，请拉取新镜像并沿用原数据卷[重建一次容器](镜像自更新#用-docker-更新-go-镜像)。Python 版请先停服并完整备份，再用副本完成[首次迁移](安装与部署#从旧版迁移到-go-版)。暂不迁移请固定 `leolitaly/avdb:20261217-0921`。
 
 ## 近期使用说明
 
