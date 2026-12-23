@@ -1,6 +1,31 @@
 # API 接口
 
-本页适用于 [Avdb Python 版 20261217-0921](https://github.com/li-peifeng/Avdb-OTA/commit/913b820c9af84353621b5f9a74b2c83b4bc3cc91)，共注册 **366 组 HTTP 方法与路径**，其中 359 组常规接口、6 组图片 `HEAD` 接口，另有 1 组已停用的兼容入口 `cleanup-zero`。每行列出鉴权、参数、请求体、用途及结果。点击请求体名称可查看字段，查找路径时保留末尾的 `/`。
+## Go 版联动接口
+
+下表适用于 [Go 版 `20261223-1500`](https://github.com/li-peifeng/Avdb-OTA/releases/tag/go-20261223-1500)。路径相对于 Avdb 服务地址。Avdb 签发的 `X-API-Key`、网页登录 JWT 和 Yori 的刮削密钥用途不同。[创建访问令牌](访问令牌) · [Yori 演员映射操作](演员管理#yori-自定义演员映射) · [Magic Tools 接口](Magic-Tools-接口参考)
+
+| 方法与路径 | Avdb 鉴权 | 用途 |
+| --- | --- | --- |
+| `GET /api/v1/tokens/open-apis` | JWT | 读取本机[开放接口摘要](访问令牌#核对开放范围)，不含完整请求模型 |
+| `GET /api/v1/database/actor/mapping` | 访问令牌 | [分页读取普通演员映射表](访问令牌#演员映射表接口) |
+| `GET /api/v1/actors/custom-mappings` | 访问令牌 | 查看自定义表的 `records` 和 `total_count` |
+| `PUT /api/v1/actors/custom-mappings` | 访问令牌 | 按原名合并导入，沿用[版本 1 的请求格式](#自定义演员映射)。展示名冲突时整批拒绝，未提交的记录保留 |
+| `DELETE /api/v1/actors/custom-mappings` | 访问令牌 | 清空整张自定义导入表，保留普通映射、Emby 人物和视频文件 |
+| `POST /api/v1/javdb/subscriptions/avbase/preview` | 访问令牌或 JWT | 选择 AVBASE 并配置 Trawl 后查询订阅对象，返回 `target` 和样例作品 `sample`，不会创建订阅 |
+| `DELETE /api/v1/download-log/{log_id}` | JWT | 删除单条下载记录。建议传入查询参数 `delete_token`，使用下载记录搜索结果中的同名字段核对记录。提交中的记录无法删除，下载器任务及文件保留 |
+
+要核对 Yori 的推送结果，可用下面的只读请求查看 Avdb 已导入的自定义映射。将 `AVDB_BASE_URL` 设为 Avdb 服务地址（保留反向代理前缀，末尾不加 `/`），将 `AVDB_API_TOKEN` 设为 Avdb 访问令牌。成功时 `code` 为 `0`，`data.total_count` 为已导入的总数。
+
+~~~bash
+curl -fsS "$AVDB_BASE_URL/api/v1/actors/custom-mappings" \
+  -H "X-API-Key: $AVDB_API_TOKEN"
+~~~
+
+预览 AVBASE 订阅时提交 JSON，例如 `{"kind":"code","name":"HMN"}`。网页「＋ AVBASE」提供 `movie`、`actor`、`code`、`series`、`maker` 和 `director` 六种入口，名称格式见[订阅规则](订阅规则#使用-avbase-发现作品)。预览接口的 `kind` 还可填 `label`，此时 `name` 填厂牌原名。该接口路径仍以 `/api/v1/javdb/` 开头。
+
+## Python 版接口存档
+
+以下内容适用于 [Avdb Python 版 20261217-0921](https://github.com/li-peifeng/Avdb-OTA/commit/913b820c9af84353621b5f9a74b2c83b4bc3cc91)，共注册 **366 组 HTTP 方法与路径**，其中 359 组常规接口、6 组图片 `HEAD` 接口，另有 1 组已停用的兼容入口 `cleanup-zero`。每行列出鉴权、参数、请求体、用途及结果。点击请求体名称可查看字段，查找路径时保留末尾的 `/`。
 
 > 此页保留旧版接口供查阅。Go 版更新请看[镜像自更新](镜像自更新)。Emby 插件的接口由 Emby 提供，单独列在 [Magic Tools 接口参考](Magic-Tools-接口参考)。
 
@@ -1005,7 +1030,7 @@ Token 非空时优先使用，否则需要用户名和密码。`path` 是读取�
 
 `task_args` 是 JSON 对象的字符串。色花堂与 X1080X 的增量、按页采集函数（`sync_sht_by_tid`、`sync_sht_by_max_page`、`sync_x1080_by_tid`、`sync_x1080_by_max_page`）支持 `send_notification` 布尔字段，例如 `"{\"send_notification\":false}"`；省略时默认为 `true`，设置 `false` 后关闭该任务的采集结果汇总通知，任务记录仍正常生成。
 
-X1080X 增量/按页任务支持 `page_mode: "archiver" | "normal"`，省略为 `archiver`；失败重试 `retry_failed_tid_list` 在网站为 X1080X 时也支持该字段。`vip` 默认 `false`。非 VIP 的 `normal` 使用六小时访问窗口，保存时要求 Cron 最大重复间隔（包括跨日）不超过五小时；`vip=true` 时按实际账号权限采集，不采用六小时窗口及五小时间隔上限。普通最小间隔限制仍适用，非 VIP 普通网页后台使用 UTC。导出的普通网页失败重试 JSON 保留该方式和原版块分组，过期资源只计跳过。参数及边界见 [任务计划](任务计划#x1080x-抓取方式)。
+X1080X 增量/按页任务支持 `page_mode: "archiver" | "normal"`，省略为 `archiver`；失败重试 `retry_failed_tid_list` 在网站为 X1080X 时也支持该字段。`vip` 默认 `false`。非 VIP 的 `normal` 使用六小时访问窗口，保存时要求 Cron 最大重复间隔（包括跨日）不超过五小时；`vip=true` 时按实际账号权限采集，不采用六小时窗口及五小时间隔上限。普通最小间隔限制仍适用，非 VIP 普通网页后台使用 UTC。导出的普通网页失败重试 JSON 保留该方式和原版块分组，过期资源只计跳过。升级到 Go 新版前请查看[站点移除说明](任务计划#x1080x-移除说明)。
 
 ### 订阅调度配置（`SubscriptionConfig`）
 

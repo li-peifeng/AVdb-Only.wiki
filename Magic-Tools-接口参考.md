@@ -2,7 +2,7 @@
 
 本页列出 **Magic Tools `2026.12.23.237`** 在 **Emby 服务器**上提供的 16 个主要接口，以及 1 条供旧版客户端使用的刮削兼容路径。Avdb 应用接口见 [Avdb API](API接口)，直接向 Yori 提交任务或查询番号见 [Yori API](https://github.com/li-peifeng/Yori/wiki/API接口)。
 
-[网页和客户端](#网页和客户端) · [管理员联动](#管理员联动) · [STRM 示例](#strm-结果怎么读) · [人物转移](#人物转移请求体) · [删除与提交结果](#处理写入结果)
+[网页和客户端](#网页和客户端) · [管理员联动](#管理员联动) · [Yori 刮削](#yori-刮削请求与结果) · [STRM 示例](#strm-结果怎么读) · [人物转移](#人物转移请求体) · [删除与提交结果](#处理写入结果)
 
 ## 调用约定
 
@@ -17,7 +17,7 @@ curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" \
   "${EMBY_BASE_URL%/}/Plugins/AvdbMagicTools/Client/Config"
 ```
 
-检查 `PluginVersion` 确认 Emby 实际加载的版本。要判断是否展示「使用 Yori 刮削」，读取 `Features.YoriScrape`。`Enabled: true` 仅表示插件已加载。
+检查 `PluginVersion` 确认 Emby 实际加载的版本。`Enabled: true` 仅表示插件已加载。自 `2026.12.23.237` 起，当前用户为管理员且已启用「使用 Yori 刮削」菜单时，`Features.YoriScrape` 为 `true`。此查询不会连接 Yori 或检验密钥。
 
 ## 网页和客户端
 
@@ -51,7 +51,18 @@ curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" \
 | GET | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 路径填允许删除的 STRM 或软链接视频 ID | 预览待删除文件列表 `Files` 和对应的 `Revision`。须已启用深度删除且原片位于允许目录内。 |
 | POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 同一视频 ID，并提交已确认预览的 `Revision` 字符串 | **实际删除文件**。读取 `DeletedFiles` 和 `Message` 确认已删除文件及中止原因。 |
 
-新客户端使用 `POST /Plugins/AvdbMagicTools/Items/{Id}/YoriScrape`。旧客户端仍可向 `POST /Plugins/AvdbMagicTools/Items/{Id}/NgiScrape` 提交。两条路径使用相同的管理员权限、请求参数和返回格式，同一任务只需提交一次。
+### Yori 刮削请求与结果
+
+| 调用方向 | 接口 | 身份与请求数据 |
+| --- | --- | --- |
+| 客户端 → Emby | `POST /Plugins/AvdbMagicTools/Items/{Id}/YoriScrape` | 使用 Emby 管理员令牌，路径中填一个视频项目 ID。无需请求体或 Yori 密钥。 |
+| Emby 插件 → Yori 网页服务 | `POST /api/integrations/emby/scrape` | 插件自动使用配置的 Yori 密钥发送 Bearer 请求。单文件提交 `path`，同一影片的多个分集一起提交 `paths`。 |
+
+使用插件时，客户端只需发起第一行的请求。Emby Web 多选不同影片会按项目 ID 分别调用，最多同时提交 3 项。自行调用第二行接口时，请按 [Yori 联动 API](https://github.com/li-peifeng/Yori/wiki/Emby与Magic-Tools联动刮削#9-专用提交-api) 配置权限和路径。
+
+Yori 返回 HTTP `202` 且响应中 `accepted` 为 `true` 时，插件才向客户端返回 `Accepted: true`。这表示已创建手动任务。若 `Accepted` 为 `false`，先查看 `Message`。连接超时或返回内容无效时，先查 Yori 手动任务，再决定是否重试。
+
+**旧客户端兼容**　`POST /Plugins/AvdbMagicTools/Items/{Id}/NgiScrape` 仍由相同的管理员接口处理。新客户端使用 `YoriScrape`，不要向两条路径重复提交。
 
 ### STRM 结果怎么读
 
@@ -93,6 +104,6 @@ curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" -H 'Content-Type: application/json' \
 
 ### 处理写入结果
 
-- **Yori 刮削**　`Accepted` 为真表示 Yori 已受理。到 Yori 的手动任务和刮削记录查看完成情况。连接超时或返回值无法确认时，先查已创建的任务，再决定是否重试。[Yori 刮削联动](Emby插件#yori-刮削联动)
+- **Yori 刮削**　根据[受理结果](#yori-刮削请求与结果)在 Yori 的「手动任务」和「刮削记录」中查看进度。需要排查地址、授权或路径映射时，见 [Yori 刮削联动](Emby插件#yori-刮削联动)。
 - **仅凭番号查询**　向 Yori 网页端口发送 `POST /api/integrations/metadata/scrape`，使用有「番号刮削」权限的 Yori API Key 或已有的番号专用密钥。[Yori 番号刮削 API（PRO）](https://github.com/li-peifeng/Yori/wiki/番号刮削API)
 - **深度删除**　先用 GET 预览并逐个确认文件，再用 POST 提交同一项目的 `Revision`。清单变化时需重新预览。执行中止时可能已有文件被删除，请核对 `DeletedFiles`、`Message` 和 Emby 日志，避免直接重复提交。[深度删除](Emby插件#深度删除)
