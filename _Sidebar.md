@@ -35,7 +35,7 @@
 - [Avdb 接口目录](API接口#接口目录)
 - [鉴权与调用示例](API接口)
 - [Magic Tools 接口](Magic-Tools-接口参考)
-- [NGi 接口与权限](https://github.com/li-peifeng/NGi/wiki/API接口)
+- [Yori 接口与权限](https://github.com/li-peifeng/Yori/wiki/API接口)
 
 ### 设置中心
 

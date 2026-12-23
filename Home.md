@@ -13,7 +13,7 @@
 
 > 接入外部程序时，先查 [Avdb API 完整目录](API接口)、[访问令牌](访问令牌) 或 [Emby 插件接口](Magic-Tools-接口参考)。版本变更见 [更新日志](更新日志)。
 
-> Emby 插件当前版本为 [Magic Tools `2026.12.12.236`](Emby插件#当前版本与适用范围)，修复 Emby Web 打开影片较多的标签时页面可能长时间卡住的问题。
+> Emby 插件当前版本为 [Magic Tools `2026.12.23.237`](Emby插件#当前版本与适用范围)。刮削菜单已改为「使用 Yori 刮削」，升级后沿用原有联动设置。
 
 > **`leolitaly/avdb:latest` 和 [GitHub Latest](https://github.com/li-peifeng/Avdb-OTA/releases/latest) 均提供 Go 正式版。** 旧版 Go 只检查预发布，请拉取新镜像并沿用原数据卷[重建一次容器](镜像自更新#用-docker-更新-go-镜像)。Python 版请先停服并完整备份，再用副本完成[首次迁移](安装与部署#从旧版迁移到-go-版)。暂不迁移请固定 `leolitaly/avdb:20261217-0921`。
 
@@ -28,7 +28,7 @@
 - 资源卡片用完整番号判断 Emby 入库、用链接哈希判断下载。选择「已入库」或「未入库」后都可以指定媒体库。[资源状态与筛选](资源库#已下载与已入库标识)
 - Telegram 资源先写入本地资源库，缺少的封面在后台补齐。会话中可分别查看「待入库」和「已入库、封面待补」数量。[导出后检查](TG监控#导出后检查)
 - X1080X 采集任务可单独选择「LTX」版块，首页也为其提供独立分类入口。[任务计划](任务计划#站点范围与-cf-选项) · [首页版块卡片](资源总览#版块分类卡片)
-- [Emby 批量提交 NGi 刮削](Emby插件#ngi-刮削联动)：多选视频后，在顶部「更多」菜单中点击「使用 NGi 刮削」。
+- 在 Emby Web 多选视频后，点击「更多 → 使用 Yori 刮削」即可[批量提交](Emby插件#yori-刮削联动)。
 - [LTX 与 LTXJAV 多链接](资源库#同帖多链接)：同一 Telegram 消息内同番号的链接合为一张卡，可一次复制或提交下载。
 - [Telegram 原图与资源包](TG监控#频道原图与资源包)：资源包保存 Telegram 原图地址，浏览时按需加载；旧资源在能确认同一原帖时会合并。
 - [Emby 重名演员合并](演员管理#演员工具)：补查关联作品，临时保存失败时核对后重试。
@@ -37,14 +37,14 @@
 - [在线演员与搜索](在线资源#未登录时搜索本地演员)：未登录 JavDB 时，按姓名或别名搜索本地已收录演员并查看作品；成功浏览演员页后自动补充映射。
 - [资源库手动更新](设置-数据库#手动选择更新站点)：手动强制全量更新可多选站点，普通更新沿用已保存的站点范围。
 
-## Avdb、Magic Tools 与 NGi 如何连接
+## Avdb、Magic Tools 与 Yori 如何连接
 
 | 想完成的操作 | 从哪里设置 | 填写哪套凭据 |
 | --- | --- | --- |
 | 在 Avdb 浏览 Emby 媒体和演员 | Avdb → 设置中心 → Emby | 填 Emby 服务器地址、Emby API Key，并选择操作用户和媒体库。[Emby 设置](设置-Emby) |
 | 在 Emby 里从 Avdb 补图或同步评分 | Emby 控制台 → 插件 → Avdb Magic Tools → Avdb | 填 Emby 服务器能访问的 Avdb 地址。需要凭据的功能使用 Avdb「访问令牌」生成的 API Key。[插件配置](Emby插件#第一次配置) |
-| 从 Emby Web 发送视频给 NGi 刮削 | NGi → 设置 → 系统 → API → Emby / Magic Tools 联动，再打开插件的「NGi 刮削」标签 | 填 NGi 网页地址和有「Emby 联动刮削」权限的 NGi API Key 或联动专用密钥。两端挂载路径不同时添加映射，提交结果在 NGi 手动任务中查看。[联动配置与路径示例](https://github.com/li-peifeng/NGi/wiki/Emby与Magic-Tools联动刮削) |
-| 将 NGi 自定义演员映射发送到 Avdb | NGi 演员映射表 → 导出到 AVDB | 填 Avdb 地址和 Avdb 访问令牌，保存后可从 NGi 再次推送。[演员映射同步](https://github.com/li-peifeng/NGi/wiki/自定义演员映射与AVDB#导出到-avdb) |
+| 从 Emby Web 发送视频给 Yori 刮削 | Yori → 设置 → 系统 → API → Emby / Magic Tools 联动，再打开插件的「Yori 刮削」标签 | 填 Yori 网页地址和有「Emby 联动刮削」权限的 Yori API Key 或联动专用密钥。两端挂载路径不同时添加映射，提交结果在 Yori 手动任务中查看。[联动配置与路径示例](https://github.com/li-peifeng/Yori/wiki/Emby与Magic-Tools联动刮削) |
+| 将 Yori 自定义演员映射发送到 Avdb | Yori 演员映射表 → 导出到 AVDB | 填 Avdb 地址和 Avdb 访问令牌，保存后可从 Yori 再次推送。[演员映射同步](https://github.com/li-peifeng/Yori/wiki/自定义演员映射与AVDB#导出到-avdb) |
 
 ## 快速开始
 
@@ -90,7 +90,7 @@
 - **[访问令牌](访问令牌)**
   - 为 DB-Online、自动化脚本等外部程序创建 API 凭证。
 - **[API 接口](API接口)**
-  - 按功能查询 Avdb 全部接口的请求方法、路径、权限、参数、请求体和返回说明。Emby 服务器上的 16 个接口另见 [Magic Tools 接口参考](Magic-Tools-接口参考)。
+  - 按功能查询 Avdb 全部接口的请求方法、路径、权限、参数、请求体和返回说明。Emby 服务器上的 16 个主要接口和 1 条兼容路径见 [Magic Tools 接口参考](Magic-Tools-接口参考)。
 - **[关于程序](关于程序)**
   - 查看版本或打开「系统更新」和「运行日志」。[Go 版更新](镜像自更新) · [运行日志](关于程序#运行日志)
 

@@ -1,13 +1,13 @@
 # Magic Tools 插件接口参考
 
-本页列出 **Magic Tools `2026.12.12.236`** 在 **Emby 服务器**上提供的全部 16 个接口，按请求方法和路径分别计数。Avdb 应用接口见 [Avdb API](API接口)，直接向 NGi 提交任务或查询番号见 [NGi API](https://github.com/li-peifeng/NGi/wiki/API接口)。
+本页列出 **Magic Tools `2026.12.23.237`** 在 **Emby 服务器**上提供的 16 个主要接口，以及 1 条供旧版客户端使用的刮削兼容路径。Avdb 应用接口见 [Avdb API](API接口)，直接向 Yori 提交任务或查询番号见 [Yori API](https://github.com/li-peifeng/Yori/wiki/API接口)。
 
 [网页和客户端](#网页和客户端) · [管理员联动](#管理员联动) · [STRM 示例](#strm-结果怎么读) · [人物转移](#人物转移请求体) · [删除与提交结果](#处理写入结果)
 
 ## 调用约定
 
 - 表中路径接在 **Emby API 基础地址**后。如果部署使用 `/emby` 或反向代理前缀，把它保留在基础地址中。请勿追加 Emby Web 的 `/web/index.html`。
-- 标注「登录」的接口使用当前 Emby 会话，例如请求头 `X-Emby-Token: <Emby 用户令牌>`。管理员接口需有 Emby 管理权限。插件访问 Avdb 或 NGi 所需的密钥在 [插件设置](Emby插件#第一次配置) 中填写，无需由客户端转发。
+- 标注「登录」的接口使用当前 Emby 会话，例如请求头 `X-Emby-Token: <Emby 用户令牌>`。管理员接口需有 Emby 管理权限。插件访问 Avdb 或 Yori 所需的密钥在 [插件设置](Emby插件#第一次配置) 中填写，无需由客户端转发。
 - 将 `{Id}` 或 `{ItemId}` 整段替换为对应 Emby 项目的数字 ID 或 GUID。人物转移请求体内的人物 ID 必须是正整数。提交 JSON 时设置 `Content-Type: application/json`，查询字符串中的姓名、路径应进行 URL 编码。
 
 例如，设置环境变量 `EMBY_BASE_URL` 和 `EMBY_TOKEN` 后，可先读取当前用户的功能配置。
@@ -17,7 +17,7 @@ curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" \
   "${EMBY_BASE_URL%/}/Plugins/AvdbMagicTools/Client/Config"
 ```
 
-检查 `PluginVersion` 确认 Emby 实际加载的版本。要判断是否展示「使用 NGi 刮削」，读取 `Features.NgiScrape`。`Enabled: true` 仅表示插件已加载。
+检查 `PluginVersion` 确认 Emby 实际加载的版本。要判断是否展示「使用 Yori 刮削」，读取 `Features.YoriScrape`。`Enabled: true` 仅表示插件已加载。
 
 ## 网页和客户端
 
@@ -44,12 +44,14 @@ curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" \
 | --- | --- | --- | --- |
 | POST | `/Plugins/AvdbMagicTools/Items/AdditionalParts/Ids` | `LibraryIds` 为至少含一个有效媒体库 ID 的字符串数组，可填数字 ID 或 GUID。`PersonIds` 为可选的正整数数组 | 返回附加分段去重后的数字 `ItemIds`。`PersonIds` 省略或为空时扫描所选媒体库全部附加分段。 |
 | POST | `/Plugins/AvdbMagicTools/Items/StrmOriginalSizes` | `ItemIds` 为 1–500 个数字 ID 或 GUID 构成的字符串数组 | 返回 `Version` 和逐项大小、番号及状态 `Items`。[结果说明](#strm-结果怎么读) |
-| POST | `/Plugins/AvdbMagicTools/Items/{Id}/NgiScrape` | 路径填单个 Emby 视频 ID，无需请求体 | 服务器解析主视频及已登记分段、映射路径后提交 NGi。读取 `Accepted`、`Message` 判断受理结果。 |
+| POST | `/Plugins/AvdbMagicTools/Items/{Id}/YoriScrape` | 路径填单个 Emby 视频 ID，无需请求体 | 服务器解析主视频及已登记分段、映射路径后提交 Yori。读取 `Accepted`、`Message` 判断受理结果。 |
 | POST | `/Plugins/AvdbMagicTools/Items/{ItemId}/TransferPerson` | 路径填作品 ID。必填 `SourcePersonIds` 和 `TargetPersonId` | 转移同名人物关联，返回 `Changed`、`Verified` 及写回后的关联状态。[请求示例](#人物转移请求体) |
 | POST | `/Plugins/AvdbMagicTools/Items/{ItemId}/TransferActorAlias` | 路径填作品 ID。必填 `SourceNames`、`TargetPersonId`、`TargetName` 和 `ExpectedCredits` | 核对原署名后转移不同艺名，返回字段与 `TransferPerson` 相同。[请求示例](#人物转移请求体) |
 | POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeletePerson` | 路径填单个 Emby 人物 ID，无需请求体 | 删除指定人物记录，成功时无响应正文，保留媒体源文件。 |
 | GET | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 路径填允许删除的 STRM 或软链接视频 ID | 预览待删除文件列表 `Files` 和对应的 `Revision`。须已启用深度删除且原片位于允许目录内。 |
 | POST | `/Plugins/AvdbMagicTools/Items/{Id}/DeepDelete` | 同一视频 ID，并提交已确认预览的 `Revision` 字符串 | **实际删除文件**。读取 `DeletedFiles` 和 `Message` 确认已删除文件及中止原因。 |
+
+新客户端使用 `POST /Plugins/AvdbMagicTools/Items/{Id}/YoriScrape`。旧客户端仍可向 `POST /Plugins/AvdbMagicTools/Items/{Id}/NgiScrape` 提交。两条路径使用相同的管理员权限、请求参数和返回格式，同一任务只需提交一次。
 
 ### STRM 结果怎么读
 
@@ -91,6 +93,6 @@ curl -fsS -H "X-Emby-Token: $EMBY_TOKEN" -H 'Content-Type: application/json' \
 
 ### 处理写入结果
 
-- **NGi 刮削**　`Accepted` 为真表示 NGi 已受理。到 NGi 的手动任务和刮削记录查看完成情况。连接超时或返回值无法确认时，先查已创建的任务，再决定是否重试。[NGi 刮削联动](Emby插件#ngi-刮削联动)
-- **仅凭番号查询**　向 NGi 网页端口发送 `POST /api/integrations/metadata/scrape`，使用有「番号刮削」权限的 NGi API Key 或已有的番号专用密钥。[NGi 番号刮削 API（PRO）](https://github.com/li-peifeng/NGi/wiki/番号刮削API)
+- **Yori 刮削**　`Accepted` 为真表示 Yori 已受理。到 Yori 的手动任务和刮削记录查看完成情况。连接超时或返回值无法确认时，先查已创建的任务，再决定是否重试。[Yori 刮削联动](Emby插件#yori-刮削联动)
+- **仅凭番号查询**　向 Yori 网页端口发送 `POST /api/integrations/metadata/scrape`，使用有「番号刮削」权限的 Yori API Key 或已有的番号专用密钥。[Yori 番号刮削 API（PRO）](https://github.com/li-peifeng/Yori/wiki/番号刮削API)
 - **深度删除**　先用 GET 预览并逐个确认文件，再用 POST 提交同一项目的 `Revision`。清单变化时需重新预览。执行中止时可能已有文件被删除，请核对 `DeletedFiles`、`Message` 和 Emby 日志，避免直接重复提交。[深度删除](Emby插件#深度删除)
